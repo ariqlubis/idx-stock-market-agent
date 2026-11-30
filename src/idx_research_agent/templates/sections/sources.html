@@ -1,0 +1,3 @@
+{% set h = detail.history %}
+Sumber: <a href="{{ h.source_url }}">{{ h.source_name }}</a>, diambil {{ retrieved }}.
+      {% for note in h.limitations %}<br>{{ note }}{% endfor %}{% if detail.shown.quote %}<br>Harga live: transaksi {{ detail.shown.day | tanggal }} {{ detail.shown.quote.traded_at | jam }}, diambil {{ detail.shown.quote.retrieved_at | jam }} dari sumber yang sama.{% endif %}

@@ -1,0 +1,4 @@
+{% set d = disclosures %}
+{% if d.files %}
+<p class="muted" style="font-size:13px;margin:10px 0 0">Kutipan disalin persis dari dokumen (hanya spasi dan baris baru yang dirapikan). Dokumen: {{ d.files | join(", ") }}.</p>
+{% endif %}

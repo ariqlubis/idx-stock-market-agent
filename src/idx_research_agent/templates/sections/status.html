@@ -1,0 +1,10 @@
+<span class="dot {{ status.level }}"></span>
+<span class="status-text" data-price-time="{{ status.price_time or '' }}"{% if status.reason %} title="{{ status.reason }}"{% endif %}>
+{%- if status.failed -%}
+Pembaruan gagal{% if status.price_time %}, data {{ status.price_time }}{% endif %}
+{%- else -%}
+{{ status.phase }}
+{%- if status.price_time %} · harga {{ status.price_time }}{% if status.age %} (<time data-age datetime="{{ status.traded_at.isoformat() }}">{{ status.age }}</time>){% endif %} · tertunda{% else %} · harga belum tersedia{% endif %}
+{%- for note in status.notes %} · {{ note }}{% endfor %}
+{%- endif -%}
+</span>

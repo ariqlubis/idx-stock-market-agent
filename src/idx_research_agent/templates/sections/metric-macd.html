@@ -1,0 +1,6 @@
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Arah jangka pendek (MACD)</div>
+          <div class="v num">{% if s["MACD histogram"] is not none %}<span class="{{ 'up' if s['MACD histogram'] >= 0 else 'down' }}">{{ "Menguat" if s["MACD histogram"] >= 0 else "Melemah" }}</span>{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+          <p>{{ detail.macd_note }} Garis MACD {{ val(s["MACD line"]) }}, sinyal {{ val(s["MACD signal"]) }}.</p>
+          {{ rumus(["MACD line", "MACD signal", "MACD histogram"]) }}

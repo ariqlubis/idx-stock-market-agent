@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glosarium metrik · IDX Riset</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ asset_url('app.css') }}">
+</head>
+<body>
+<header>
+  <a class="brand" href="/" style="color:var(--ink);text-decoration:none">IDX <b>Riset</b></a>
+  <a class="navlink" href="/">Kembali ke dasbor</a>
+</header>
+<main class="gloss">
+  <section class="card">
+    <h1 style="font-size:clamp(22px,3vw,30px);margin:0 0 8px">Glosarium metrik</h1>
+    <p>Arti, rumus dan data yang dipakai untuk setiap angka di dasbor. Semua angka dihitung oleh fungsi Python yang diuji, bukan oleh AI.</p>
+    <ul class="muted" style="font-size:14px;margin:0;padding-left:18px">
+      <li>Periode dihitung dalam <b>hari bursa</b>, bukan hari kalender. 1 minggu = 5, 1 bulan = 21, 1 tahun = 252 hari bursa.</li>
+      <li>Kalau riwayat terlalu pendek, angka ditulis "Tidak tersedia", tidak diisi nol atau ditebak.</li>
+      <li>Harga dari Yahoo Finance, tertunda, untuk riset pribadi.</li>
+    </ul>
+  </section>
+  <article class="card" id="kualitas-data">
+    <h2 style="margin:0">Pemeriksaan kualitas data</h2>
+    <p style="margin:6px 0 0">Dijalankan setiap kali harga diambil. Masalah ditampilkan di samping angka, tidak disembunyikan atau diperbaiki diam-diam.</p>
+    <dl>
+      <dt>Data basi</dt><dd>Hari bursa terakhir lebih dari 3 hari kerja sebelum hari ini.</dd>
+      <dt>Celah data</dt><dd>Tidak ada harga lebih dari 7 hari kerja berturut-turut (lebih panjang dari libur Lebaran), biasanya suspensi.</dd>
+      <dt>Lonjakan</dt><dd>Perubahan penutupan harian lebih dari 35%, di atas batas auto rejection normal.</dd>
+      <dt>Stock split</dt><dd>Lonjakan yang cocok dengan rasio split umum (1:2, 1:5, 1:10, ...). Kalau harga disesuaikan tidak ikut melompat, sumber sudah menyesuaikannya.</dd>
+      <dt>Konsistensi</dt><dd>Harga penutupan harus berada di antara harga terendah dan tertinggi hari itu.</dd>
+      <dt>Likuiditas</dt><dd>Jumlah hari tanpa transaksi.</dd>
+      <dt>Fungsi</dt><dd><code>quality.check_prices(history, today)</code></dd>
+    </dl>
+  </article>
+  <article class="card" id="harga-live">
+    <h2 style="margin:0">{{ live_term.name }}</h2>
+    <p style="margin:6px 0 0">{{ live_term.meaning }}</p>
+    <dl>
+      <dt>Rumus</dt><dd>{{ live_term.formula }}</dd>
+      <dt>Data</dt><dd>harga transaksi terakhir dan penutupan hari bursa sebelumnya. Pada ex-date dan hari stock split, perubahannya bisa melonjak karena aksi korporasi; dasbor memberi keterangan.</dd>
+      <dt>Harga</dt><dd>{{ live_term.price }}</dd>
+      <dt>Fungsi</dt><dd><code>{{ live_term.function }}</code></dd>
+    </dl>
+  </article>
+  {% for key, t in terms.items() %}
+  <article class="card" id="{{ key | anchor }}">
+    <h2 style="margin:0">{{ t.name }}</h2>
+    <p style="margin:6px 0 0">{{ t.meaning }}</p>
+    <dl>
+      <dt>Rumus</dt><dd>{{ t.formula }}</dd>
+      <dt>Data</dt><dd>{% if t.bars %}{{ t.bars }} hari bursa terakhir{% else %}seluruh riwayat yang diambil (minimal {{ t.minimum_bars }} hari bursa){% endif %}</dd>
+      <dt>Harga</dt><dd>{{ t.price }}</dd>
+      <dt>Fungsi</dt><dd><code>{{ t.function }}</code></dd>
+    </dl>
+  </article>
+  {% endfor %}
+</main>
+<footer>Informasi riset, bukan saran investasi.</footer>
+</body>
+</html>

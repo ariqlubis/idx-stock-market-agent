@@ -1,0 +1,6 @@
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Tren (rata-rata bergerak)</div>
+          <div class="v t">MA50 {{ val(s["SMA 50"], "rupiah") }} · MA200 {{ val(s["SMA 200"], "rupiah") }}</div>
+          <p>{{ detail.trend_note }}</p>
+          {{ rumus(["SMA 50", "SMA 200"]) }}

@@ -1,0 +1,7 @@
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Momentum (RSI 14)</div>
+          <div class="v num">{% if s["RSI 14"] is not none %}{{ "%.0f" % s["RSI 14"] }}{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+          {% if s["RSI 14"] is not none %}<div class="meter"><span style="left:{{ s['RSI 14'] }}%"></span></div><div class="scale"><span>0</span><span>30</span><span>70</span><span>100</span></div>{% endif %}
+          <p>{{ detail.rsi_note }}</p>
+          {{ rumus(["RSI 14"]) }}

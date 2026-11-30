@@ -1,0 +1,7 @@
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Posisi dalam 52 minggu</div>
+          <div class="v num">{% if detail.range_position is not none %}{% if detail.range_position > 100 %}Di atas rentang{% elif detail.range_position < 0 %}Di bawah rentang{% else %}{{ "%.0f" % detail.range_position }}% dari rentang{% endif %}{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+          {% if detail.range_position is not none %}<div class="meter" style="background:#262c35"><span style="left:{{ [0, [100, detail.range_position] | min] | max }}%"></span></div>{% endif %}
+          <p>Terendah {{ val(s["52-week low"], "rupiah") }}, tertinggi {{ val(s["52-week high"], "rupiah") }}. 0% berarti di titik terendah setahun, 100% di titik tertinggi.{% if detail.shown.quote %} Posisi memakai harga live; rentang dari hari bursa yang sudah selesai.{% endif %}</p>
+          {{ rumus(["52-week low", "52-week high"]) }}

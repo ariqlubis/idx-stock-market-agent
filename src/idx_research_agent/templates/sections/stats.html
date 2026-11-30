@@ -1,0 +1,13 @@
+{% from "macros.html" import val, rumus with context %}
+<div class="card stat"><div class="k">Naik / turun</div>
+      <div class="v num"><span class="up">{{ stats.up }}</span> / <span class="down">{{ stats.down }}</span></div>
+      <div class="h">{% if stats.live %}{{ stats.counted }} dari {{ stats.total }} saham, harga live{% else %}{{ stats.counted }} saham, hari bursa terakhir{% endif %}</div></div>
+    <div class="card stat"><div class="k">Rata-rata perubahan</div>
+      <div class="v num">{{ val(stats.average_day, "pct") }}</div>
+      <div class="h">rata-rata sederhana LQ45, bukan indeksnya · {{ "harga live" if stats.live else "hari bursa terakhir" }}{% if stats.corporate_action %} · termasuk {{ stats.corporate_action | join(", ") }} (aksi korporasi){% endif %}</div></div>
+    <div class="card stat"><div class="k">Paling ramai</div>
+      <div class="v num">{% if stats.most_active %}{{ stats.most_active[0] }} {{ val(stats.most_active[1], "pct") }}{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+      <div class="h">volume hari bursa terakhir vs rata-rata 20 hari</div></div>
+    <div class="card stat"><div class="k">RSI tertinggi</div>
+      <div class="v num">{% if stats.highest_rsi %}{{ stats.highest_rsi[0] }} {{ "%.0f" % stats.highest_rsi[1] }}{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+      <div class="h">di atas 70 sering dibaca "sudah naik cepat"</div></div>

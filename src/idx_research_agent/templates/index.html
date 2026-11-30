@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IDX Riset{% if detail %} · {{ code }}{% endif %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ asset_url('app.css') }}">
+</head>
+<body class="has-chat" data-symbol="{{ query }}" data-search="{{ disclosures.query if detail else '' }}" data-poll="{{ poll_seconds }}" data-app-version="{{ app_version }}" data-detail="{{ 'yes' if detail else 'no' }}">
+<header>
+  <a class="brand" href="/" style="color:var(--ink);text-decoration:none">IDX <b>Riset</b></a>
+  <form class="search" method="get" action="/">
+    <input name="symbol" value="{{ query }}" placeholder="Cari kode saham, mis. BBCA" aria-label="Kode saham" id="symbol">
+    <button>Lihat</button>
+  </form>
+  <a class="navlink" href="/glosarium">Glosarium</a>
+  <span class="pill" id="status" data-section="status" data-version="{{ sections["status"].version }}">{{ sections["status"].html }}</span>
+  <button class="ghost" type="button" id="update-notice" hidden></button>
+</header>
+<main>
+  <section class="stats" data-section="stats" data-version="{{ sections["stats"].version }}">{{ sections["stats"].html }}</section>
+
+  <div class="split">
+    <section class="card watch">
+      <h2>Saham LQ45</h2>
+      <p class="list-note{{ ' warn' if list_expired }}">{{ list_note }}</p>
+      <div class="scroll" id="list"><table>
+        <thead><tr><th>Kode</th><th>Harga</th><th>1 hari</th><th class="hide-s">1 bulan</th><th>Tren 30 hr</th></tr></thead>
+        <tbody data-section="watchlist" data-version="{{ sections["watchlist"].version }}">{{ sections["watchlist"].html }}</tbody>
+      </table></div>
+    </section>
+
+    <section class="card" id="detail">
+    {% if error %}
+      <p class="error">{{ error }}</p>
+    {% else %}
+      <div data-section="price" data-version="{{ sections["price"].version }}">{{ sections["price"].html }}</div>
+      <div data-section="price-formula" data-version="{{ sections["price-formula"].version }}">{{ sections["price-formula"].html }}</div>
+      <div class="finding" data-section="headline" data-version="{{ sections["headline"].version }}">{{ sections["headline"].html }}</div>
+
+      <div class="charthead">
+        <div class="legend" data-section="chart-legend" data-version="{{ sections["chart-legend"].version }}">{{ sections["chart-legend"].html }}</div>
+        <div class="tabs" id="tabs"></div>
+      </div>
+      <div class="fig"><svg id="chart" role="img" aria-label="Grafik harga penutupan {{ code }}"></svg></div>
+      <script type="application/json" id="chart-data" data-section="chart-data" data-version="{{ sections["chart-data"].version }}">{{ sections["chart-data"].html }}</script>
+      <script type="application/json" id="chart-live" data-section="chart-live" data-version="{{ sections["chart-live"].version }}">{{ sections["chart-live"].html }}</script>
+
+      <div class="grid">
+        <div class="card metric" data-section="metric-returns" data-version="{{ sections["metric-returns"].version }}">{{ sections["metric-returns"].html }}</div>
+        <div class="card metric" data-section="metric-trend" data-version="{{ sections["metric-trend"].version }}">{{ sections["metric-trend"].html }}</div>
+        <div class="card metric" data-section="metric-rsi" data-version="{{ sections["metric-rsi"].version }}">{{ sections["metric-rsi"].html }}</div>
+        <div class="card metric" data-section="metric-range" data-version="{{ sections["metric-range"].version }}">{{ sections["metric-range"].html }}</div>
+        <div class="card metric" data-section="metric-macd" data-version="{{ sections["metric-macd"].version }}">{{ sections["metric-macd"].html }}</div>
+        <div class="card metric" data-section="metric-volume" data-version="{{ sections["metric-volume"].version }}">{{ sections["metric-volume"].html }}</div>
+      </div>
+
+      <div class="card quality" style="margin-top:16px" data-section="quality" data-version="{{ sections["quality"].version }}">{{ sections["quality"].html }}</div>
+
+      <div class="card disclosures" id="keterbukaan" style="margin-top:16px"><h2>Keterbukaan informasi</h2>
+        <div data-section="disclosure-form" data-version="{{ sections["disclosure-form"].version }}">{{ sections["disclosure-form"].html }}</div>
+        {% if search.error %}<p class="empty">{{ search.error }}</p>
+        {% elif search.ran and not search.hits %}<p class="empty">Tidak ada bagian dokumen yang memuat kata tersebut.</p>
+        {% endif %}
+        {% for hit in search.hits %}
+          <figure><blockquote>{{ hit.passage.text }}</blockquote>
+          <figcaption>{{ hit.passage.file }}, halaman {{ hit.passage.page }} · cocok: {{ hit.matched | join(", ") }}</figcaption></figure>
+        {% endfor %}
+        <div data-section="disclosure-files" data-version="{{ sections["disclosure-files"].version }}">{{ sections["disclosure-files"].html }}</div>
+      </div>
+
+      <div class="card" style="margin-top:16px"><h2>Laporan keuangan</h2><p class="empty">Belum tersedia. Sumber laporan keuangan belum tersambung, jadi P/E, ROE dan margin belum bisa ditampilkan.</p></div>
+
+      <p class="muted" style="font-size:13px;margin:14px 0 0" data-section="sources" data-version="{{ sections["sources"].version }}">{{ sections["sources"].html }}</p>
+    {% endif %}
+    </section>
+  </div>
+</main>
+<footer>
+  Semua angka dihitung oleh kode yang diuji, bukan oleh AI. Harga dari Yahoo Finance, tertunda, untuk riset pribadi.
+  <br>Informasi riset, bukan saran investasi.
+</footer>
+<button class="chat-toggle" type="button" id="chat-open" aria-controls="chat" aria-expanded="false">Tanya asisten</button>
+<aside class="chat" id="chat" aria-label="Asisten riset">
+  <div class="chat-head">
+    <h2>Asisten riset</h2>
+    {% if agent_ready %}<button class="ghost" type="button" id="chat-clear">Hapus chat</button>{% endif %}
+    <button class="ghost chat-close" type="button" id="chat-close">Tutup</button>
+  </div>
+  {% if agent_ready %}
+  <div class="chat-log" id="chat-log" role="log" tabindex="0" aria-label="Riwayat chat">
+    <p class="empty" id="chat-empty">Tanya soal harga, tren, volume atau dokumen keterbukaan saham IDX. Angka diambil oleh kode, bukan dikarang AI, dan setiap jawaban menyertakan sumbernya.</p>
+  </div>
+  <form class="chat-form" id="ask-form">
+    {% if detail %}
+    <div class="chips" data-section="chat-chips" data-version="{{ sections["chat-chips"].version }}">{{ sections["chat-chips"].html }}</div>
+    {% endif %}
+    <div class="chat-input">
+      <textarea id="question" rows="2" required aria-label="Pertanyaan" placeholder="Tulis pertanyaan, sebutkan kode sahamnya"></textarea>
+      <button id="ask-send">Tanya</button>
+    </div>
+    <p class="chat-note">Enter untuk kirim, Shift+Enter baris baru. Setiap pertanyaan dijawab terpisah. Model: {{ model }}. Bukan saran investasi.</p>
+  </form>
+  {% else %}
+  <div class="chat-log"><p class="empty">Isi <code>IDX_AGENT_LLM_API_KEY</code> di file <code>.env</code> untuk mengaktifkan asisten. Key OpenRouter gratis sudah cukup.</p></div>
+  {% endif %}
+</aside>
+<script src="{{ asset_url('markdown.js') }}"></script>
+<script src="{{ asset_url('app.js') }}"></script>
+<script src="{{ asset_url('live.js') }}"></script>
+</body>
+</html>

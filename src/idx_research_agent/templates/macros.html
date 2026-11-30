@@ -1,0 +1,25 @@
+{%- macro val(v, filter="num") -%}
+{%- if v is none -%}<span class="muted">Tidak tersedia</span>
+{%- elif filter == "pct" -%}<span class="{{ 'up' if v >= 0 else 'down' }}">{{ v | pct }}</span>
+{%- elif filter == "rupiah" -%}{{ v | rupiah }}
+{%- else -%}{{ "{:,.0f}".format(v).replace(",", ".") }}{%- endif -%}
+{%- endmacro -%}
+{%- macro rumus(keys, live=none) -%}
+<details class="how"><summary>Lihat rumus</summary>
+{%- for key in keys %}{% set t = terms[key] %}{% set w = detail.windows[key] %}
+<dl><dt><a href="/glosarium#{{ key | anchor }}">{{ t.name }}</a></dt>
+<dd><span>Rumus</span>{{ t.formula }}</dd>
+<dd><span>Data</span>{% if w %}{{ w[2] }} hari bursa, {{ w[0] | tanggal }} s/d {{ w[1] | tanggal }}{% else %}belum cukup, butuh minimal {{ t.minimum_bars }} hari bursa{% endif %}</dd>
+<dd><span>Harga</span>{{ t.price }}</dd>
+<dd><span>Fungsi</span><code>{{ t.function }}</code></dd></dl>
+{%- endfor %}
+{%- if live %}
+<dl><dt><a href="/glosarium#harga-live">{{ live_term.name }}</a></dt>
+<dd><span>Rumus</span>{{ live_term.formula }}</dd>
+<dd><span>Data</span>{% if live.previous %}penutupan {{ live.previous.trade_date | tanggal }} dan harga {{ live.day | tanggal }} {{ live.quote.traded_at | jam }}{% else %}belum ada penutupan sebelumnya{% endif %}</dd>
+<dd><span>Harga</span>{{ live_term.price }}</dd>
+<dd><span>Fungsi</span><code>{{ live_term.function }}</code></dd></dl>
+{%- endif %}
+<p class="src">Sumber: <a href="{{ detail.history.source_url }}">{{ detail.history.source_name }}</a>, diambil {{ retrieved }}</p>
+</details>
+{%- endmacro -%}
