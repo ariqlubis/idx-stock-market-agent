@@ -1,0 +1,6 @@
+# Only what the image needs, so .env, secrets/ and data/ can never end up in it.
+*
+!pyproject.toml
+!uv.lock
+!src
+**/__pycache__
