@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: idx-riset
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
