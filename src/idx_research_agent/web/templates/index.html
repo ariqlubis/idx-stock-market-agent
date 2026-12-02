@@ -8,11 +8,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ asset_url('app.css') }}">
 </head>
-<body class="has-chat" data-symbol="{{ query }}" data-search="{{ disclosures.query if detail else '' }}" data-poll="{{ poll_seconds }}" data-app-version="{{ app_version }}" data-detail="{{ 'yes' if detail else 'no' }}">
+<body class="has-chat" data-symbol="{{ query }}" data-search="{{ disclosures.query if detail else '' }}" data-index="{{ index.name }}" data-poll="{{ poll_seconds }}" data-app-version="{{ app_version }}" data-detail="{{ 'yes' if detail else 'no' }}">
 <header>
   <a class="brand" href="/" style="color:var(--ink);text-decoration:none">IDX <b>Riset</b></a>
   <form class="search" method="get" action="/">
     <input name="symbol" value="{{ query }}" placeholder="Cari kode saham, mis. BBCA" aria-label="Kode saham" id="symbol">
+    <input type="hidden" name="index" value="{{ index.name }}">
     <button>Lihat</button>
   </form>
   <a class="navlink" href="/glosarium">Glosarium</a>
@@ -20,11 +21,13 @@
   <button class="ghost" type="button" id="update-notice" hidden></button>
 </header>
 <main>
+  <section class="indices" aria-label="Nilai indeks" data-section="indices" data-version="{{ sections["indices"].version }}">{{ sections["indices"].html }}</section>
   <section class="stats" data-section="stats" data-version="{{ sections["stats"].version }}">{{ sections["stats"].html }}</section>
 
   <div class="split">
     <section class="card watch">
-      <h2>Saham LQ45</h2>
+      <h2>Saham {{ index.name }}</h2>
+      <nav class="pick" aria-label="Pilih daftar saham">{% for name in lists %}<a href="/?index={{ name }}&amp;symbol={{ query | urlencode }}"{% if name == index.name %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</nav>
       <p class="list-note{{ ' warn' if list_expired }}">{{ list_note }}</p>
       <div class="scroll" id="list"><table>
         <thead><tr><th>Kode</th><th>Harga</th><th>1 hari</th><th class="hide-s">1 bulan</th><th>Tren 30 hr</th></tr></thead>
@@ -94,15 +97,23 @@
     <p class="empty" id="chat-empty">Tanya soal harga, tren, volume atau dokumen keterbukaan saham IDX. Angka diambil oleh kode, bukan dikarang AI, dan setiap jawaban menyertakan sumbernya.</p>
   </div>
   <form class="chat-form" id="ask-form">
-    {% if detail %}
+    {% if public %}
+    <div class="chips">{% for question in recording.answers %}<button class="ghost" type="button" data-question="{{ question }}">{{ question }}</button>{% endfor %}</div>
+    {% elif detail %}
     <div class="chips" data-section="chat-chips" data-version="{{ sections["chat-chips"].version }}">{{ sections["chat-chips"].html }}</div>
     {% endif %}
     <div class="chat-input">
-      <textarea id="question" rows="2" required aria-label="Pertanyaan" placeholder="Tulis pertanyaan, sebutkan kode sahamnya"></textarea>
+      <textarea id="question" rows="2" required aria-label="Pertanyaan" {% if public %}readonly placeholder="Pilih pertanyaan di atas"{% else %}placeholder="Tulis pertanyaan, sebutkan kode sahamnya"{% endif %}></textarea>
       <button id="ask-send">Tanya</button>
     </div>
-    <p class="chat-note">Enter untuk kirim, Shift+Enter baris baru. Setiap pertanyaan dijawab terpisah. Model: {{ model }}. Bukan saran investasi.</p>
+    {% if public %}
+    <p class="chat-note">{{ recording.note }}, jadi angkanya bisa lebih lama dari dasbor. Bukan chat langsung dan bukan saran investasi.</p>
+    {% else %}
+    <p class="chat-note">Enter untuk kirim, Shift+Enter baris baru. Asisten mengingat 5 pertanyaan terakhir dan kode sahamnya. Angka selalu diambil ulang. Model: {{ model }}. Bukan saran investasi.</p>
+    {% endif %}
   </form>
+  {% elif public %}
+  <div class="chat-log"><p class="empty">Belum ada jawaban asisten yang direkam untuk versi publik.</p></div>
   {% else %}
   <div class="chat-log"><p class="empty">Isi <code>IDX_AGENT_LLM_API_KEY</code> di file <code>.env</code> untuk mengaktifkan asisten. Key OpenRouter gratis sudah cukup.</p></div>
   {% endif %}
