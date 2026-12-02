@@ -1,14 +1,16 @@
 import logging
-from collections.abc import Callable
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from functools import wraps
-from typing import Any, Concatenate
+from functools import cache
+from typing import Any
 
 import httpx
 
+from idx_research_agent.data.indices import YAHOO_TICKERS
 from idx_research_agent.market import JAKARTA, SESSION_SETTLED
-from idx_research_agent.models import PriceBar, PriceHistory, Quote
+from idx_research_agent.models import IndexValue, PriceBar, PriceHistory, Quote
 
 logger = logging.getLogger(__name__)
 
@@ -22,9 +24,11 @@ LIMITATIONS = (
     "Yahoo does not document its IDX delay or adjustment method; verify against IDX data.",
 )
 
+UNFINISHED_NOTE = "Today's unfinished session is excluded."
+
 
 class ProviderError(Exception):
-    """The data source could not return prices for a symbol."""
+    pass
 
 
 def fetch_daily_prices(
@@ -37,26 +41,53 @@ def fetch_daily_prices(
         "interval": "1d",
         "includeAdjustedClose": "true",
     }
-    payload = _get_chart(symbol, params, client)
-    return parse_chart(symbol, payload, start, end, retrieved_at=datetime.now(tz=UTC))
+    payload = _get_chart(f"{symbol}.JK", params, client)
+    with _unexpected_payload_explained(f"{symbol}.JK"):
+        return parse_chart(symbol, payload, start, end, retrieved_at=datetime.now(tz=UTC))
 
 
 def fetch_quote(symbol: str, client: httpx.Client | None = None) -> Quote:
-    """The latest (delayed) traded price for an IDX code."""
     params: dict[str, str | int] = {"range": "1d", "interval": "1d", "events": "div,splits"}
-    payload = _get_chart(symbol, params, client)
-    return parse_quote(symbol, payload, retrieved_at=datetime.now(tz=UTC))
+    payload = _get_chart(f"{symbol}.JK", params, client)
+    with _unexpected_payload_explained(f"{symbol}.JK"):
+        return parse_quote(symbol, payload, retrieved_at=datetime.now(tz=UTC))
+
+
+@cache
+def shared_client() -> httpx.Client:
+    """One client for all requests: a new one each time costs a TLS context and a handshake."""
+    return httpx.Client(timeout=10)
+
+
+def fetch_index_value(name: str, client: httpx.Client | None = None) -> IndexValue:
+    ticker = YAHOO_TICKERS[name]
+    # Only with a range of one day is "chartPreviousClose" the close of the session before.
+    payload = _get_chart(ticker, {"range": "1d", "interval": "1d"}, client)
+    with _unexpected_payload_explained(ticker):
+        meta = payload["chart"]["result"][0]["meta"]
+        value, previous = meta["regularMarketPrice"], meta["chartPreviousClose"]
+        traded_at = meta["regularMarketTime"]
+        if not (value and previous and traded_at):
+            raise ProviderError(f"Yahoo returned no current value for {name}")
+        return IndexValue(
+            name=name,
+            value=_price(value),
+            previous_close=_price(previous),
+            traded_at=datetime.fromtimestamp(traded_at, tz=UTC),
+            retrieved_at=datetime.now(tz=UTC),
+            source_name=SOURCE_NAME,
+            source_url=HISTORY_PAGE_URL.format(ticker=ticker),
+        )
 
 
 def _get_chart(
-    symbol: str, params: dict[str, str | int], client: httpx.Client | None
+    ticker: str, params: dict[str, str | int], client: httpx.Client | None
 ) -> dict[str, Any]:
-    ticker = f"{symbol}.JK"
     url = CHART_URL.format(ticker=ticker)
     headers = {"User-Agent": "idx-research-agent/0.1 (personal research)"}
     logger.info("Fetching %s from Yahoo", ticker)
     if client is None:
-        response = httpx.get(url, params=params, headers=headers, timeout=10)
+        response = shared_client().get(url, params=params, headers=headers)
     else:
         response = client.get(url, params=params, headers=headers)
     if response.status_code == 404:
@@ -69,22 +100,15 @@ def _get_chart(
     return payload
 
 
-def _checks_payload[**P, T](
-    parse: Callable[Concatenate[str, P], T],
-) -> Callable[Concatenate[str, P], T]:
+@contextmanager
+def _unexpected_payload_explained(ticker: str) -> Iterator[None]:
     """Yahoo's format is undocumented: whatever does not fit the parser is a ProviderError."""
-
-    @wraps(parse)
-    def checked(symbol: str, /, *args: P.args, **kwargs: P.kwargs) -> T:
-        try:
-            return parse(symbol, *args, **kwargs)
-        except (LookupError, TypeError, ValueError, AttributeError, ArithmeticError) as error:
-            raise ProviderError(f"Yahoo returned an unexpected response for {symbol}.JK") from error
-
-    return checked
+    try:
+        yield
+    except (LookupError, TypeError, ValueError, AttributeError, ArithmeticError) as error:
+        raise ProviderError(f"Yahoo returned an unexpected response for {ticker}") from error
 
 
-@_checks_payload
 def parse_chart(
     symbol: str, payload: dict[str, Any], start: date, end: date, retrieved_at: datetime
 ) -> PriceHistory:
@@ -139,7 +163,7 @@ def parse_chart(
             "are not available."
         )
     if skipped_unfinished:
-        limitations.append("Today's unfinished session is excluded.")
+        limitations.append(UNFINISHED_NOTE)
     currency = result["meta"].get("currency", "unknown")
     if currency != "IDR":
         limitations.append(f"Source reports currency {currency}, not IDR.")
@@ -157,7 +181,6 @@ def parse_chart(
     )
 
 
-@_checks_payload
 def parse_quote(symbol: str, payload: dict[str, Any], retrieved_at: datetime) -> Quote:
     result: dict[str, Any] = payload["chart"]["result"][0]
     meta = result["meta"]
