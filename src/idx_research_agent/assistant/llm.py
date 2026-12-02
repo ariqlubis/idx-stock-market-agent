@@ -9,7 +9,7 @@ INCOMPLETE = ("length", "content_filter", "error")
 
 
 class LLMError(Exception):
-    """The language model could not be called or did not finish."""
+    pass
 
 
 def chat_completion(
