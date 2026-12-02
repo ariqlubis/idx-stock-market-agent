@@ -2,10 +2,10 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
 
 from idx_research_agent.market import JAKARTA
 
+# All datetimes are timezone-aware and in UTC.
 IDX_CODE = re.compile(r"[A-Z]{4}")
 
 
@@ -38,7 +38,7 @@ class PriceHistory:
     bars: tuple[PriceBar, ...]
     source_name: str
     source_url: str
-    retrieved_at: datetime  # timezone-aware, UTC
+    retrieved_at: datetime
     is_delayed: bool
     limitations: tuple[str, ...]
 
@@ -48,17 +48,32 @@ class PriceHistory:
 
 
 @dataclass(frozen=True)
+class IndexValue:
+    name: str
+    value: Decimal
+    previous_close: Decimal  # of the session before
+    traded_at: datetime
+    retrieved_at: datetime
+    source_name: str
+    source_url: str
+
+    @property
+    def change_pct(self) -> float:
+        return float((self.value / self.previous_close - 1) * 100)
+
+
+@dataclass(frozen=True)
 class Quote:
     """The latest traded price the source knows. Never a closing price: the session may be open."""
 
     symbol: str
     price: Decimal  # `currency` per share
     volume: int | None  # shares traded so far in that session
-    traded_at: datetime  # time of the last trade, timezone-aware, UTC
+    traded_at: datetime  # time of the last trade
     currency: str
     source_name: str
     source_url: str
-    retrieved_at: datetime  # timezone-aware, UTC
+    retrieved_at: datetime
     is_delayed: bool
     limitations: tuple[str, ...]
     # Corporate actions that take effect on the trade date and distort the day's change.
@@ -68,26 +83,3 @@ class Quote:
     @property
     def trade_date(self) -> date:
         return self.traded_at.astimezone(JAKARTA).date()
-
-
-@dataclass(frozen=True)
-class FinancialStatement:
-    """Selected statement values for one reporting period, as reported.
-
-    Monetary fields are in `currency` times `unit_multiplier` (e.g. IDR millions = 1_000_000).
-    `net_income` and `total_equity` are the amounts attributable to owners of the parent.
-    Fields are None when the company does not report them (banks have no gross profit).
-    """
-
-    symbol: str
-    period_end: date
-    period_type: Literal["annual", "ttm", "quarterly", "ytd"]
-    currency: str
-    unit_multiplier: int
-    shares_outstanding: int | None
-    revenue: Decimal | None = None
-    gross_profit: Decimal | None = None
-    operating_income: Decimal | None = None
-    net_income: Decimal | None = None
-    total_liabilities: Decimal | None = None
-    total_equity: Decimal | None = None
