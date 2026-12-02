@@ -1,6 +1,0 @@
-{% from "macros.html" import val, rumus with context %}
-{% set s = detail.summary %}
-<div class="k">Aktivitas perdagangan</div>
-          <div class="v num">{{ val(s["Volume vs 20d average (%)"], "pct") }}</div>
-          <p>Volume hari bursa terakhir dibanding rata-rata 20 hari sebelumnya. {{ detail.volume_note }} Rata-rata 20 hari: {{ val(s["Average volume 20d"]) }} lembar.</p>
-          {{ rumus(["Volume vs 20d average (%)", "Average volume 20d"]) }}

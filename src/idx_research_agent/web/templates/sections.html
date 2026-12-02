@@ -1,0 +1,201 @@
+{#- One block per part of the page. web.render_sections renders each on its own, and live.js
+    replaces only the parts whose HTML changed. -#}
+
+{% block status %}
+<span class="dot {{ status.level }}"></span>
+<span class="status-text" data-price-time="{{ status.price_time or '' }}"{% if status.reason %} title="{{ status.reason }}"{% endif %}>
+{%- if status.failed -%}
+Pembaruan gagal{% if status.price_time %}, data {{ status.price_time }}{% endif %}
+{%- else -%}
+{{ status.phase }}
+{%- if status.price_time %} · harga {{ status.price_time }}{% if status.age %} (<time data-age datetime="{{ status.traded_at.isoformat() }}">{{ status.age }}</time>){% endif %} · tertunda{% else %} · harga belum tersedia{% endif %}
+{%- for note in status.notes %} · {{ note }}{% endfor %}
+{%- endif -%}
+</span>
+{% endblock %}
+
+{% block indices %}
+{% from "macros.html" import val with context %}
+{% for name, loaded in index_values.items() %}{% set v = loaded.value %}
+<div class="idx{{ ' on' if name == index.name }}"{% if v %} title="{{ name }}, {{ v.traded_at | hari_jam }}, tertunda. Sumber: Yahoo Finance{% if loaded.error %}. Gagal diperbarui: {{ loaded.error }}{% endif %}"{% endif %}>
+  <span class="k">{% if name in lists %}<a href="/?index={{ name }}&amp;symbol={{ query | urlencode }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</span>
+  {% if v %}<span class="num">{{ v.value | poin }}</span> <span class="num">{{ val(v.change_pct, "pct") }}</span>{% else %}<span class="muted">Tidak tersedia</span>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}
+
+{% block stats %}
+{% from "macros.html" import val, rumus with context %}
+<div class="card stat"><div class="k">Naik / turun</div>
+      <div class="v num"><span class="up">{{ stats.up }}</span> / <span class="down">{{ stats.down }}</span></div>
+      <div class="h">{% if stats.live %}{{ stats.counted }} dari {{ stats.total }} saham, harga live{% else %}{{ stats.counted }} saham, hari bursa terakhir{% endif %}</div></div>
+    <div class="card stat"><div class="k">Rata-rata perubahan</div>
+      <div class="v num">{{ val(stats.average_day, "pct") }}</div>
+      <div class="h">rata-rata sederhana saham {{ index.name }}, bukan indeksnya · {{ "harga live" if stats.live else "hari bursa terakhir" }}{% if stats.corporate_action %} · termasuk {{ stats.corporate_action | join(", ") }} (aksi korporasi){% endif %}</div></div>
+    <div class="card stat"><div class="k">Paling ramai</div>
+      <div class="v num">{% if stats.most_active %}{{ stats.most_active[0] }} {{ val(stats.most_active[1], "pct") }}{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+      <div class="h">volume hari bursa terakhir vs rata-rata 20 hari</div></div>
+    <div class="card stat"><div class="k">RSI tertinggi</div>
+      <div class="v num">{% if stats.highest_rsi %}{{ stats.highest_rsi[0] }} {{ "%.0f" % stats.highest_rsi[1] }}{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+      <div class="h">di atas 70 sering dibaca "sudah naik cepat"</div></div>
+{% endblock %}
+
+{% block watchlist %}
+{% from "macros.html" import val, rumus with context %}
+{% for row in rows %}
+          <tr class="{{ 'on' if detail and row.symbol == code }}"{% if row.available %} title="{% if row.shown.quote %}Harga live {{ row.shown.day | tanggal }} {{ row.shown.quote.traded_at | jam }}, tertunda{% else %}Penutupan {{ row.shown.day | tanggal }}{% endif %}{% if row.error %}. Gagal diperbarui: {{ row.error }}{% endif %}"{% endif %} onclick="location.href='/?symbol={{ row.symbol }}&amp;index={{ index.name }}'">
+            <td class="code"><a href="/?symbol={{ row.symbol }}&amp;index={{ index.name }}">{{ row.symbol }}</a>{% if row.available %}<small>{% if not row.is_trading %}Tidak diperdagangkan · {% endif %}{% if row.shown.note %}{{ "Ex-dividen" if row.shown.ex_dividend else "Aksi korporasi" }} · {% endif %}{{ row.history.company_name or "" }}</small>{% endif %}</td>
+            {% if row.available %}
+              <td class="num">{{ val(row.shown.price) }}</td>
+              <td class="num">{{ val(row.shown.change, "pct") }}</td>
+              <td class="num hide-s">{{ val(row.summary["Return 1M (%)"], "pct") }}</td>
+              {% set month = row.summary["Return 1M (%)"] %}
+              <td><svg class="spark" viewBox="0 0 56 22" preserveAspectRatio="none"><polyline fill="none" stroke="var(--{{ 'muted' if month is none else 'up' if month >= 0 else 'down' }})" stroke-width="1.5" points="{{ row.history | sparkline }}"/></svg></td>
+            {% else %}
+              <td class="na" colspan="4">Data tidak bisa diambil</td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+{% endblock %}
+
+{% block price %}
+{% from "macros.html" import val, rumus with context %}
+{% set h = detail.history %}{% set s = detail.summary %}{% set p = detail.shown %}
+<div class="title">
+  <div><div class="muted">{{ code }} · IDX · {{ h.currency }} · {% if p.quote %}harga live {{ p.day | tanggal_pendek }} {{ p.quote.traded_at | jam }}, tertunda{% else %}penutupan {{ h.as_of | tanggal }}{% endif %}</div><h1>{{ h.company_name or code }}</h1></div>
+  <div><div class="px num">{{ val(p.price, "rupiah") }}</div>
+    <div class="num" style="text-align:right">{{ val(p.change, "pct") }} <span class="muted">{% if p.previous %}vs penutupan {{ p.previous.trade_date | tanggal_pendek }}{% else %}vs hari bursa sebelumnya{% endif %}</span></div></div>
+</div>
+<p class="note"{% if not (p.note or detail.stopped_trading or detail.quote_error or prices_error) %} hidden{% endif %}>{% if detail.stopped_trading %}{{ detail.stopped_trading }} {% endif %}{{ p.note or "" }}{% if detail.quote_error %} Harga terbaru tidak bisa diambil: {{ detail.quote_error }}.{% endif %}{% if prices_error %} Riwayat harga tidak bisa diperbarui: {{ prices_error }}.{% endif %}</p>
+{% endblock %}
+
+{% block price_formula %}
+{% from "macros.html" import val, rumus with context %}
+{{ rumus(["Latest close", "Return 1D (%)"], detail.shown if detail.shown.quote else none) }}
+{% endblock %}
+
+{% block headline %}
+{{ detail.headline }}{% if detail.shown.quote %} <span class="muted">Per penutupan {{ detail.history.as_of | tanggal }}.</span>{% endif %}
+{% endblock %}
+
+{% block chart_legend %}
+<span><i style="background:var(--sel)"></i>Harga penutupan</span><span><i style="background:#c08cff"></i>Rata-rata 50 hari</span><span><i style="background:#e9b949"></i>Rata-rata 200 hari</span>{% if detail.chart_live %}<span><b class="ring"></b>Harga live {{ detail.chart_live.time }}</span>{% endif %}
+{% endblock %}
+
+{% block chart_data %}
+{{ detail.chart | tojson }}
+{% endblock %}
+
+{% block chart_live %}
+{{ detail.chart_live | tojson }}
+{% endblock %}
+
+{% block metric_returns %}
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Kinerja harga</div>
+          <div class="v num">{{ val(s["Return 3M (%)"], "pct") }} <small class="muted">3 bulan</small></div>
+          <div class="rets">
+            {% for label, key in [("1Mg", "1W"), ("1B", "1M"), ("6B", "6M"), ("1T", "1Y")] %}
+              <div><small>{{ label }}</small><span class="num">{{ val(s["Return " ~ key ~ " (%)"], "pct") }}</span></div>
+            {% endfor %}
+          </div>
+          <p>Perubahan harga dalam periode, dihitung dari hari bursa (bukan hari kalender).</p>
+          {{ rumus(["Return 3M (%)", "Return 1W (%)", "Return 1M (%)", "Return 6M (%)", "Return 1Y (%)"]) }}
+{% endblock %}
+
+{% block metric_trend %}
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Tren (rata-rata bergerak)</div>
+          <div class="v t">MA50 {{ val(s["SMA 50"], "rupiah") }} · MA200 {{ val(s["SMA 200"], "rupiah") }}</div>
+          <p>{{ detail.trend_note }}</p>
+          {{ rumus(["SMA 50", "SMA 200"]) }}
+{% endblock %}
+
+{% block metric_rsi %}
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Momentum (RSI 14)</div>
+          <div class="v num">{% if s["RSI 14"] is not none %}{{ "%.0f" % s["RSI 14"] }}{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+          {% if s["RSI 14"] is not none %}<div class="meter"><span style="left:{{ s['RSI 14'] }}%"></span></div><div class="scale"><span>0</span><span>30</span><span>70</span><span>100</span></div>{% endif %}
+          <p>{{ detail.rsi_note }}</p>
+          {{ rumus(["RSI 14"]) }}
+{% endblock %}
+
+{% block metric_range %}
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Posisi dalam 52 minggu</div>
+          <div class="v num">{% if detail.range_position is not none %}{% if detail.range_position > 100 %}Di atas rentang{% elif detail.range_position < 0 %}Di bawah rentang{% else %}{{ "%.0f" % detail.range_position }}% dari rentang{% endif %}{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+          {% if detail.range_position is not none %}<div class="meter" style="background:#262c35"><span style="left:{{ [0, [100, detail.range_position] | min] | max }}%"></span></div>{% endif %}
+          <p>Terendah {{ val(s["52-week low"], "rupiah") }}, tertinggi {{ val(s["52-week high"], "rupiah") }}. 0% berarti di titik terendah setahun, 100% di titik tertinggi.{% if detail.shown.quote %} Posisi memakai harga live; rentang dari hari bursa yang sudah selesai.{% endif %}</p>
+          {{ rumus(["52-week low", "52-week high"]) }}
+{% endblock %}
+
+{% block metric_macd %}
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Arah jangka pendek (MACD)</div>
+          <div class="v num">{% if s["MACD histogram"] is not none %}<span class="{{ 'up' if s['MACD histogram'] >= 0 else 'down' }}">{{ "Menguat" if s["MACD histogram"] >= 0 else "Melemah" }}</span>{% else %}<span class="muted">Tidak tersedia</span>{% endif %}</div>
+          <p>{{ detail.macd_note }} Garis MACD {{ val(s["MACD line"]) }}, sinyal {{ val(s["MACD signal"]) }}.</p>
+          {{ rumus(["MACD line", "MACD signal", "MACD histogram"]) }}
+{% endblock %}
+
+{% block metric_volume %}
+{% from "macros.html" import val, rumus with context %}
+{% set s = detail.summary %}
+<div class="k">Aktivitas perdagangan</div>
+          <div class="v num">{{ val(s["Volume vs 20d average (%)"], "pct") }}</div>
+          <p>Volume hari bursa terakhir dibanding rata-rata 20 hari sebelumnya. {{ detail.volume_note }} Rata-rata 20 hari: {{ val(s["Average volume 20d"]) }} lembar.</p>
+          {{ rumus(["Volume vs 20d average (%)", "Average volume 20d"]) }}
+{% endblock %}
+
+{% block quality %}
+{% set h = detail.history %}
+<h2>Kualitas data</h2>
+      {% set warnings = detail.quality | selectattr("level", "equalto", "warning") | list %}
+      {% if not detail.quality %}
+        <p class="ok">Tidak ada masalah ditemukan pada {{ h.bars | length }} hari bursa: data tidak basi, tidak ada celah, lonjakan tak wajar, atau harga yang tidak konsisten.</p>
+      {% else %}
+        <p class="muted" style="margin:0 0 8px">{{ warnings | length }} peringatan, {{ detail.quality | length - warnings | length }} catatan. Angka tetap ditampilkan; periksa bagian ini sebelum memakainya.</p>
+        <ul>{% for f in detail.quality %}<li class="{{ f.level }}"><b>{{ f.title }}.</b> {{ f.detail }}</li>{% endfor %}</ul>
+      {% endif %}
+        <details class="how"><summary>Apa yang diperiksa</summary><p style="margin:8px 0 0;font-size:13px">Data basi (lebih dari 3 hari kerja), celah lebih dari 7 hari kerja, perubahan harian lebih dari 35%, pola yang cocok dengan stock split, harga penutupan di luar rentang harian, dan hari tanpa transaksi. Perbandingan dengan data resmi IDX belum tersedia. <a href="/glosarium#kualitas-data">Penjelasan lengkap</a></p></details>
+{% endblock %}
+
+{% block disclosure_form %}
+{% set d = disclosures %}
+{% if d.files %}
+<form method="get" action="/#keterbukaan" class="search">
+  <input type="hidden" name="symbol" value="{{ code }}">
+  <input type="hidden" name="index" value="{{ index.name }}">
+  <input name="cari" value="{{ d.query }}" placeholder="Cari di {{ d.files | length }} dokumen, mis. dividen" aria-label="Kata pencarian">
+  <button>Cari</button>
+</form>
+{% elif public %}
+<p class="empty">Versi publik tidak memuat dokumen keterbukaan informasi.</p>
+{% else %}
+<p class="empty">Belum ada dokumen untuk {{ code }}. Unduh pengumuman atau laporan dari halaman Keterbukaan Informasi di situs IDX atau situs perusahaan, lalu simpan file PDF atau teksnya di <code>{{ d.folder }}</code>. Setelah itu dokumen bisa dicari di sini, dan asisten menjawab dengan kutipan persis.</p>
+{% endif %}
+{% endblock %}
+
+{% block disclosure_files %}
+{% set d = disclosures %}
+{% if d.files %}
+<p class="muted" style="font-size:13px;margin:10px 0 0">Kutipan disalin persis dari dokumen (hanya spasi dan baris baru yang dirapikan). Dokumen: {{ d.files | join(", ") }}.</p>
+{% endif %}
+{% endblock %}
+
+{% block sources %}
+{% set h = detail.history %}
+Sumber: <a href="{{ h.source_url }}">{{ h.source_name }}</a>, diambil {{ retrieved }}.
+      {% for note in h.limitations %}<br>{{ note }}{% endfor %}{% if detail.shown.quote %}<br>Harga live: transaksi {{ detail.shown.day | tanggal }} {{ detail.shown.quote.traded_at | jam }}, diambil {{ detail.shown.quote.retrieved_at | jam }} dari sumber yang sama.{% endif %}
+{% endblock %}
+
+{% block chat_chips %}
+<button class="ghost" type="button" data-question="Ringkas kondisi harga {{ code }} 3 bulan terakhir.">Ringkas {{ code }} 3 bulan</button>
+      <button class="ghost" type="button" data-question="Apakah tren {{ code }} sedang naik?">Apakah tren naik?</button>
+      <button class="ghost" type="button" data-question="Seberapa ramai perdagangan {{ code }} belakangan ini?">Seberapa ramai?</button>
+      {% if disclosures.files %}<button class="ghost" type="button" data-question="Apa kata dokumen {{ code }} tentang dividen?">Dokumen: dividen</button>{% endif %}
+{% endblock %}

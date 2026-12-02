@@ -1,8 +1,0 @@
-{% from "macros.html" import val, rumus with context %}
-{% set h = detail.history %}{% set s = detail.summary %}{% set p = detail.shown %}
-<div class="title">
-  <div><div class="muted">{{ code }} · IDX · {{ h.currency }} · {% if p.quote %}harga live {{ p.day | tanggal_pendek }} {{ p.quote.traded_at | jam }}, tertunda{% else %}penutupan {{ h.as_of | tanggal }}{% endif %}</div><h1>{{ h.company_name or code }}</h1></div>
-  <div><div class="px num">{{ val(p.price, "rupiah") }}</div>
-    <div class="num" style="text-align:right">{{ val(p.change, "pct") }} <span class="muted">{% if p.previous %}vs penutupan {{ p.previous.trade_date | tanggal_pendek }}{% else %}vs hari bursa sebelumnya{% endif %}</span></div></div>
-</div>
-<p class="note"{% if not (p.note or detail.quote_error or prices_error) %} hidden{% endif %}>{{ p.note or "" }}{% if detail.quote_error %} Harga terbaru tidak bisa diambil: {{ detail.quote_error }}.{% endif %}{% if prices_error %} Riwayat harga tidak bisa diperbarui: {{ prices_error }}.{% endif %}</p>
