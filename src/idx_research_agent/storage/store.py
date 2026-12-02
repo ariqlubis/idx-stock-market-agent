@@ -2,12 +2,13 @@ import hashlib
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Protocol
 
-from idx_research_agent.models import PriceBar, PriceHistory
+from idx_research_agent.data.yahoo import ProviderError
+from idx_research_agent.models import IndexValue, PriceBar, PriceHistory, Quote
 
 Document = dict[str, Any]
 
@@ -84,11 +85,13 @@ def bar_to_doc(bar: PriceBar) -> Document:
     }
 
 
-def bar_from_doc(row: Mapping[str, Any]) -> PriceBar:
-    def price(value: float) -> Decimal:
-        # Firestore and Parquet give back 2640.0 or 2640; float() makes both the same Decimal.
-        return Decimal(str(float(value)))
+def price_from_doc(value: float) -> Decimal:
+    # Firestore and Parquet give back 2640.0 or 2640; float() makes both the same Decimal.
+    return Decimal(str(float(value)))
 
+
+def bar_from_doc(row: Mapping[str, Any]) -> PriceBar:
+    price = price_from_doc
     adjusted = row["adjusted_close"]
     return PriceBar(
         trade_date=date.fromisoformat(row["date"]),
@@ -159,6 +162,7 @@ class Store:
 
     prices/{symbol}                         provenance and year fingerprints
     prices/{symbol}/years/{year}            that year's daily bars
+    index_values/{name}                     the latest value of an index, e.g. IHSG
     reports/{id}                            saved answers with their sources
     """
 
@@ -173,10 +177,12 @@ class Store:
         [doc] = self.documents.get([f"prices/{symbol}"])
         return None if doc is None else head_from_doc(doc)
 
-    def price_history(self, head: PriceHead) -> PriceHistory:
-        paths = [f"prices/{head.symbol}/years/{year}" for year in head.versions]
+    def price_history(self, head: PriceHead, from_year: int | None = None) -> PriceHistory:
+        """All stored years, or only those from `from_year`: each year is one billed read."""
+        years = [year for year in head.versions if from_year is None or year >= from_year]
+        paths = [f"prices/{head.symbol}/years/{year}" for year in years]
         bars: list[PriceBar] = []
-        for year, doc in zip(head.versions, self.documents.get(paths), strict=True):
+        for year, doc in zip(years, self.documents.get(paths), strict=True):
             # Years of two different saves must not be mixed: their adjusted closes differ.
             if doc is None or doc["version"] != head.versions[year]:
                 raise StoreError(f"{head.symbol} {year} changed while it was read; try again.")
@@ -200,6 +206,25 @@ class Store:
             }
         self.documents.put(documents)
 
+    def index_value(self, name: str) -> IndexValue | None:
+        [doc] = self.documents.get([f"index_values/{name}"])
+        if doc is None:
+            return None
+        return IndexValue(
+            **doc
+            | {
+                "value": price_from_doc(doc["value"]),
+                "previous_close": price_from_doc(doc["previous_close"]),
+            }
+        )
+
+    def save_index_value(self, value: IndexValue) -> None:
+        document = asdict(value) | {
+            "value": float(value.value),
+            "previous_close": float(value.previous_close),
+        }
+        self.documents.put({f"index_values/{value.name}": document})
+
     def save_report(self, report: Report) -> str:
         # Firestore stores lists, not tuples.
         document = {
@@ -207,3 +232,40 @@ class Store:
             for key, value in asdict(report).items()
         }
         return self.documents.add("reports", document)
+
+
+class StoredPrices:
+    """The prices the daily ingest saved, for a public server that must not call Yahoo itself."""
+
+    def __init__(self, store: Store | None) -> None:
+        self.store = store  # None when the server has no Firestore key
+
+    def fetch_daily_prices(self, symbol: str, start: date, end: date) -> PriceHistory:
+        store = self._configured()
+        try:
+            head = store.price_head(symbol)
+            if head is None:
+                raise ProviderError(f"{symbol} belum tersimpan di Firestore.")
+            history = store.price_history(head, from_year=start.year)
+        except StoreError as error:
+            raise ProviderError(str(error)) from error
+        bars = tuple(bar for bar in history.bars if start <= bar.trade_date <= end)
+        return replace(history, bars=bars)
+
+    def fetch_index_value(self, name: str) -> IndexValue:
+        store = self._configured()
+        try:
+            value = store.index_value(name)
+        except StoreError as error:
+            raise ProviderError(str(error)) from error
+        if value is None:
+            raise ProviderError(f"Nilai {name} belum tersimpan di Firestore.")
+        return value
+
+    def fetch_quote(self, symbol: str) -> Quote:
+        raise ProviderError("Harga live hanya ada di versi pribadi.")
+
+    def _configured(self) -> Store:
+        if self.store is None:
+            raise ProviderError("Firestore belum diatur: IDX_AGENT_FIRESTORE_CREDENTIALS kosong.")
+        return self.store

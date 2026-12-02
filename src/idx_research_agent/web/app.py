@@ -1,12 +1,11 @@
 import hashlib
+import logging
 import math
-from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
-from threading import Lock
 from typing import Any
 
 import httpx
@@ -28,18 +27,15 @@ from idx_research_agent.config import Settings, configure_logging, shown_path
 from idx_research_agent.data import feed, indices
 from idx_research_agent.market import JAKARTA, should_poll
 from idx_research_agent.models import PriceHistory, Quote, normalize_symbol
+from idx_research_agent.storage.store import StoredPrices
+
+logger = logging.getLogger(__name__)
 
 POLL_SECONDS, POLL_SECONDS_CLOSED = 60, 300
-LOOKUPS_PER_MINUTE = (
-    20  # of stocks outside the indices, by all visitors of a public server together
-)
 HERE = Path(__file__).parent
 CODE_HASH = hashlib.sha256(
     b"".join(path.read_bytes() for path in sorted(HERE.parent.rglob("*.py")))
 ).hexdigest()  # of all the code this process is running, so read once
-
-lookups: deque[datetime] = deque(maxlen=LOOKUPS_PER_MINUTE)
-lookups_lock = Lock()
 
 MARKET_SECTIONS = ("status", "indices", "stats", "watchlist")
 STOCK_SECTIONS = (
@@ -68,7 +64,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # With --reload the app runs in a child process that never went through cli.main().
     settings = Settings()
     configure_logging(settings.log_level, settings.log_format)
+    if settings.public:
+        use_stored_prices(settings)
     yield
+
+
+def use_stored_prices(settings: Settings) -> None:
+    """A public server reads what the daily ingest saved: Yahoo refuses cloud servers."""
+    # Imported here: the Firestore client takes seconds to load, and only this mode needs it.
+    from idx_research_agent.storage.firestore import open_store
+
+    store = open_store(settings)
+    if store is None:
+        logger.error("Public mode without IDX_AGENT_FIRESTORE_CREDENTIALS: no prices to show")
+    feed.price_feed = feed.Feed(StoredPrices(store), keep_for=feed.STORED_TTL)
 
 
 app = FastAPI(title="IDX Riset", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -183,19 +192,6 @@ def _json_numbers(series: pd.Series) -> list[float | None]:
     return [None if math.isnan(v) else round(v, 2) for v in series.tolist()]
 
 
-def too_many_lookups(code: str, now: datetime) -> bool:
-    """Visitors trying code after code would get the server blocked by Yahoo. Index members
-    and stocks already loaded do not count; codes Yahoo does not know do."""
-    if code in indices.ALL_MEMBERS or feed.yahoo_feed.has_prices(code):
-        return False
-    with lookups_lock:
-        full = len(lookups) == LOOKUPS_PER_MINUTE
-        if full and now - lookups[0] < timedelta(minutes=1):
-            return True
-        lookups.append(now)  # drops the oldest
-    return False
-
-
 def page_context(symbol: str, query: str, index_name: str, now: datetime) -> dict[str, Any]:
     """Everything the sections show, except the results of a disclosure search."""
     settings = Settings()
@@ -205,12 +201,13 @@ def page_context(symbol: str, query: str, index_name: str, now: datetime) -> dic
         code = normalize_symbol(symbol)
     except ValueError as invalid:
         error = str(invalid)
-    if settings.public and code and too_many_lookups(code, now):
-        error = f"Terlalu banyak saham dicari dalam satu menit. Coba {code} lagi sebentar lagi."
+    if settings.public and code and code not in indices.ALL_MEMBERS:
+        # The daily ingest saves only these, so there is nothing else to read.
+        error = f"{code} tidak tersedia. Situs ini hanya memuat saham {', '.join(indices.LISTS)}."
         code = None
     recording = recorded.load(recorded.PATH) if settings.public else None
     symbols = list(dict.fromkeys([*index.members, *([code] if code else [])]))
-    histories, quotes = feed.load_market(symbols, code, now)
+    histories, quotes = feed.load_market(symbols, code, now, with_quotes=not settings.public)
     # A stock that has no data at all must not turn the whole status amber.
     followed = {
         s: replace(quote, error=quote.error or histories[s].error)
@@ -218,13 +215,19 @@ def page_context(symbol: str, query: str, index_name: str, now: datetime) -> dic
         if histories[s].value is not None
     }
     rows = overview.stock_rows(index.members, histories, quotes)
+    status = overview.status(code or "", followed or quotes, now)
+    if settings.public:
+        # Saved closing prices: never "live", even while the market trades.
+        status = replace(status, level="warn" if status.reason else "idle")
+    days = [h.value.as_of for h in histories.values() if h.value and h.value.as_of]
     context: dict[str, Any] = {
         "index": index,
         "lists": indices.LISTS,
         "index_values": feed.load_index_values(now),
         "rows": rows,
         "stats": overview.market_stats(rows),
-        "status": overview.status(code or "", followed or quotes, now),
+        "status": status,
+        "closing_date": max(days, default=None),
         "query": symbol,
         "code": code,
         "public": settings.public,

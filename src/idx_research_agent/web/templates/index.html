@@ -82,7 +82,7 @@
   </div>
 </main>
 <footer>
-  Semua angka dihitung oleh kode yang diuji, bukan oleh AI. Harga dari Yahoo Finance, tertunda, untuk riset pribadi.
+  Semua angka dihitung oleh kode yang diuji, bukan oleh AI. {% if public %}Harga penutupan dari Yahoo Finance, disimpan setiap hari bursa pukul 17.00 WIB, bukan harga live.{% else %}Harga dari Yahoo Finance, tertunda, untuk riset pribadi.{% endif %}
   <br>Informasi riset, bukan saran investasi.
 </footer>
 <button class="chat-toggle" type="button" id="chat-open" aria-controls="chat" aria-expanded="false">Tanya asisten</button>

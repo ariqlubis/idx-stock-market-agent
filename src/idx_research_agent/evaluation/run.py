@@ -77,12 +77,12 @@ class Run:
 @contextmanager
 def synthetic_prices(market: SyntheticMarket) -> Iterator[None]:
     """Lets the assistant's tools read the made-up market instead of Yahoo."""
-    real = feed.yahoo_feed
-    feed.yahoo_feed = feed.Feed(market)
+    real = feed.price_feed
+    feed.price_feed = feed.Feed(market)
     try:
         yield
     finally:
-        feed.yahoo_feed = real
+        feed.price_feed = real
 
 
 def run_cases(

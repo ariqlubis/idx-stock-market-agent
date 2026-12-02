@@ -144,7 +144,7 @@ def run(name: str, arguments: str, disclosure_dir: Path, now: datetime) -> ToolR
 
 
 def get_price_summary(symbol: str, now: datetime) -> ToolResult:
-    loaded = feed.yahoo_feed.prices(symbol, now)
+    loaded = feed.price_feed.prices(symbol, now)
     history = loaded.value
     if history is None:
         return prices_unavailable(symbol, loaded)
@@ -162,7 +162,7 @@ def get_price_summary(symbol: str, now: datetime) -> ToolResult:
 
 
 def get_daily_prices(symbol: str, days: int, now: datetime) -> ToolResult:
-    loaded = feed.yahoo_feed.prices(symbol, now)
+    loaded = feed.price_feed.prices(symbol, now)
     if loaded.value is None:
         return prices_unavailable(symbol, loaded)
     first_day = now.astimezone(JAKARTA).date() - timedelta(days=days)
@@ -195,11 +195,11 @@ def price_result(
 
 
 def get_quote(symbol: str, now: datetime) -> ToolResult:
-    loaded = feed.yahoo_feed.quote(symbol, now)
+    loaded = feed.price_feed.quote(symbol, now)
     quote = loaded.value
     if quote is None:
         return ToolResult({"error": f"no current price for {symbol}: {loaded.error}"})
-    history = feed.yahoo_feed.prices(symbol, now).value
+    history = feed.price_feed.prices(symbol, now).value
     previous = previous_bar(quote, history) if history else None
     change = live_change_pct(quote, history) if history else None
     content = {

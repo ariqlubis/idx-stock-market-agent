@@ -5,3 +5,7 @@ services:
     plan: free
     region: singapore
     healthCheckPath: /healthz
+    envVars:
+      # The read-only key, added by hand in the dashboard as the secret file firebase-key.json.
+      - key: IDX_AGENT_FIRESTORE_CREDENTIALS
+        value: /etc/secrets/firebase-key.json

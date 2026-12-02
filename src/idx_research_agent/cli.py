@@ -17,7 +17,7 @@ from idx_research_agent.assistant.llm import LLMError
 from idx_research_agent.config import Settings, configure_logging
 from idx_research_agent.data import indices
 from idx_research_agent.data.feed import LOOKBACK_DAYS
-from idx_research_agent.data.yahoo import ProviderError, fetch_daily_prices
+from idx_research_agent.data.yahoo import ProviderError, fetch_daily_prices, fetch_index_value
 from idx_research_agent.insights import local_time
 from idx_research_agent.market import JAKARTA
 from idx_research_agent.models import PriceHistory, normalize_symbol
@@ -60,7 +60,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     ingest_parser = commands.add_parser(
-        "ingest", help="Download long LQ45 price histories to the local cache and Firestore."
+        "ingest",
+        help="Download the price histories of all index list stocks, and the index values, "
+        "to the local cache and Firestore.",
     )
     ingest_parser.add_argument(
         "--years", type=int, default=10, help="Full calendar years before this one (default 10)."
@@ -214,7 +216,7 @@ def run_ingest(years: int, force: bool, settings: Settings) -> int:
     started = time.perf_counter()
     with httpx.Client(timeout=30) as client:
         done, failed = ingest.ingest(
-            indices.LQ45.members,
+            indices.ALL_MEMBERS,
             years,
             settings.cache_dir,
             store,
@@ -223,13 +225,19 @@ def run_ingest(years: int, force: bool, settings: Settings) -> int:
             force,
             report=print_ingested,
         )
+        if store is not None:
+            saved, failed_values = ingest.ingest_index_values(
+                store, partial(fetch_index_value, client=client)
+            )
+            failed |= failed_values
     print(
-        f"\n{len(done)} of {len(indices.LQ45.members)} stocks, "
+        f"\n{len(done)} of {len(indices.ALL_MEMBERS)} stocks, "
         f"{sum(r.sessions for r in done):,} sessions, {time.perf_counter() - started:.0f} s"
     )
     if store is None:
-        print("Firestore is not configured: saved in the local cache only.")
+        print("Firestore is not configured: saved in the local cache only, without index values.")
     else:
+        print(f"{len(saved)} of {len(indices.YAHOO_TICKERS)} index values")
         print(f"Firestore: {store.usage.reads} reads, {store.usage.writes} writes")
     for symbol, reason in failed.items():
         print(f"{symbol}: failed: {reason}")

@@ -194,7 +194,7 @@ def get_overview(name: str, now: datetime) -> ToolResult:
 
 def get_value(name: str, now: datetime) -> ToolResult:
     """The value of the index itself, not computed from its stocks."""
-    loaded = feed.yahoo_feed.index_value(name, now)
+    loaded = feed.price_feed.index_value(name, now)
     value = loaded.value
     if value is None:
         return ToolResult({"index_value": {"error": f"no value for {name}: {loaded.error}"}})

@@ -12,8 +12,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from idx_research_agent.data import yahoo
+from idx_research_agent.data.indices import YAHOO_TICKERS
 from idx_research_agent.market import JAKARTA
-from idx_research_agent.models import PriceBar, PriceHistory
+from idx_research_agent.models import IndexValue, PriceBar, PriceHistory
 from idx_research_agent.storage.store import (
     Store,
     StoreError,
@@ -141,6 +142,24 @@ def ingest(
             break
         done.append(result)
         report(symbol, result)
+    return done, failed
+
+
+def ingest_index_values(
+    store: Store, fetch: Callable[[str], IndexValue]
+) -> tuple[list[str], dict[str, str]]:
+    """The latest value of every index, e.g. IHSG. Returns the names saved and, per failure, why."""
+    done: list[str] = []
+    failed: dict[str, str] = {}
+    for number, name in enumerate(YAHOO_TICKERS):
+        if number:
+            time.sleep(PAUSE_SECONDS)
+        try:
+            store.save_index_value(fetch(name))
+        except (yahoo.ProviderError, httpx.HTTPError, StoreError) as error:
+            failed[name] = str(error)
+            continue
+        done.append(name)
     return done, failed
 
 
