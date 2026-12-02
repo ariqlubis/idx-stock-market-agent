@@ -1,12 +1,13 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from idx_research_agent.analytics.prices import live_change_pct, previous_bar
-from idx_research_agent.feed import Loaded
+from idx_research_agent.analysis.metrics import live_change_pct, previous_bar, price_summary
+from idx_research_agent.analysis.quality import JUMP_PCT, has_stopped_trading
+from idx_research_agent.data.feed import Loaded
 from idx_research_agent.insights import jam, rupiah_per_share, tanggal, umur
 from idx_research_agent.market import JAKARTA, Session, session
 from idx_research_agent.models import PriceBar, PriceHistory, Quote
-from idx_research_agent.quality import JUMP_PCT
 
 STALE_AFTER = timedelta(minutes=30)
 TRADING: tuple[Session, ...] = ("session 1", "session 2", "closing")
@@ -142,3 +143,95 @@ def status(selected: str, quotes: dict[str, Loaded[Quote]], now: datetime) -> St
         notes=tuple(notes),
         reason=next(iter([errors[selected]] if selected in errors else errors.values()), None),
     )
+
+
+@dataclass(frozen=True)
+class StockRow:
+    symbol: str
+    history: PriceHistory
+    summary: dict[str, float | None]  # from price_summary
+    shown: ShownPrice
+    error: str | None  # why the latest refresh failed
+    available = True
+
+    @property
+    def is_trading(self) -> bool:
+        # A live price is newer than the history: the stock trades again today.
+        return self.shown.quote is not None or not has_stopped_trading(self.history)
+
+
+@dataclass(frozen=True)
+class UnavailableStock:
+    symbol: str
+    error: str | None
+    available = False
+
+
+@dataclass(frozen=True)
+class MarketStats:
+    up: int
+    down: int
+    counted: int
+    total: int
+    live: bool
+    corporate_action: list[str]  # counted stocks whose change a corporate action distorts
+    average_day: float | None  # percent
+    most_active: tuple[str, float] | None  # symbol and volume vs its 20-day average (%)
+    highest_rsi: tuple[str, float] | None
+
+
+def stock_rows(
+    symbols: Sequence[str],
+    histories: dict[str, Loaded[PriceHistory]],
+    quotes: dict[str, Loaded[Quote]],
+) -> list[StockRow | UnavailableStock]:
+    """One row per stock; a stock without prices stays in the list as not available."""
+    rows: list[StockRow | UnavailableStock] = []
+    for symbol in symbols:
+        history = histories[symbol].value
+        if history is None:
+            rows.append(UnavailableStock(symbol, histories[symbol].error))
+            continue
+        summary = price_summary(history)
+        rows.append(
+            StockRow(
+                symbol=symbol,
+                history=history,
+                summary=summary,
+                shown=shown_price(history, quotes[symbol].value, summary["Return 1D (%)"]),
+                error=histories[symbol].error or quotes[symbol].error,
+            )
+        )
+    return rows
+
+
+def counted_rows(rows: Sequence[StockRow | UnavailableStock]) -> list[StockRow]:
+    """The stocks whose change belongs to the newest trading day, so that a live change is never
+    averaged with another day's, and a stock that does not trade never counts as unchanged."""
+    trading = [row for row in rows if isinstance(row, StockRow) and row.is_trading]
+    newest = max((row.shown.day for row in trading), default=None)
+    return [row for row in trading if row.shown.day == newest and row.shown.change is not None]
+
+
+def market_stats(rows: Sequence[StockRow | UnavailableStock]) -> MarketStats:
+    counted = counted_rows(rows)
+    changes = [row.shown.change for row in counted if row.shown.change is not None]
+    current = [
+        row for row in rows if isinstance(row, StockRow) and not has_stopped_trading(row.history)
+    ]
+    return MarketStats(
+        up=sum(change > 0 for change in changes),
+        down=sum(change < 0 for change in changes),
+        counted=len(changes),
+        total=len(rows),
+        live=any(row.shown.quote for row in counted),
+        corporate_action=[row.symbol for row in counted if row.shown.note],
+        average_day=sum(changes) / len(changes) if changes else None,
+        most_active=highest(current, "Volume vs 20d average (%)"),
+        highest_rsi=highest(current, "RSI 14"),
+    )
+
+
+def highest(rows: Sequence[StockRow], metric: str) -> tuple[str, float] | None:
+    values = [(row.symbol, value) for row in rows if (value := row.summary[metric]) is not None]
+    return max(values, key=lambda item: item[1], default=None)
