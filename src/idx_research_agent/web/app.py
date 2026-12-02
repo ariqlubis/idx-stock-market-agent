@@ -1,10 +1,12 @@
 import hashlib
 import math
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 import httpx
@@ -16,23 +18,30 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from pydantic import BaseModel
 
-from idx_research_agent import disclosures, feed, glossary, insights, live, lq45, overview, quality
-from idx_research_agent.agent import ask
-from idx_research_agent.analytics.prices import to_frame
-from idx_research_agent.analytics.summary import price_summary
-from idx_research_agent.config import Settings
-from idx_research_agent.llm import LLMError
-from idx_research_agent.logging_config import configure_logging
+from idx_research_agent import insights
+from idx_research_agent.analysis import glossary, overview, quality
+from idx_research_agent.analysis.metrics import price_summary, to_frame
+from idx_research_agent.assistant import disclosures, recorded
+from idx_research_agent.assistant.agent import Answer, Turn, ask
+from idx_research_agent.assistant.llm import LLMError
+from idx_research_agent.config import Settings, configure_logging, shown_path
+from idx_research_agent.data import feed, indices
 from idx_research_agent.market import JAKARTA, should_poll
 from idx_research_agent.models import PriceHistory, Quote, normalize_symbol
 
 POLL_SECONDS, POLL_SECONDS_CLOSED = 60, 300
+LOOKUPS_PER_MINUTE = (
+    20  # of stocks outside the indices, by all visitors of a public server together
+)
 HERE = Path(__file__).parent
 CODE_HASH = hashlib.sha256(
-    b"".join(path.read_bytes() for path in sorted(HERE.rglob("*.py")))
-).hexdigest()  # of the code this process is running, so read once
+    b"".join(path.read_bytes() for path in sorted(HERE.parent.rglob("*.py")))
+).hexdigest()  # of all the code this process is running, so read once
 
-MARKET_SECTIONS = ("status", "stats", "watchlist")
+lookups: deque[datetime] = deque(maxlen=LOOKUPS_PER_MINUTE)
+lookups_lock = Lock()
+
+MARKET_SECTIONS = ("status", "indices", "stats", "watchlist")
 STOCK_SECTIONS = (
     "price",
     "price-formula",
@@ -62,7 +71,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="IDX Riset", lifespan=lifespan)
+app = FastAPI(title="IDX Riset", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 
@@ -75,6 +84,8 @@ def asset_url(name: str) -> str:
 templates.env.globals["asset_url"] = asset_url
 templates.env.filters["pct"] = insights.pct
 templates.env.filters["rupiah"] = insights.rupiah
+templates.env.filters["poin"] = insights.poin
+templates.env.filters["hari_jam"] = insights.hari_jam
 templates.env.filters["tanggal"] = insights.tanggal
 templates.env.filters["tanggal_pendek"] = insights.tanggal_pendek
 templates.env.filters["jam"] = insights.jam
@@ -102,12 +113,16 @@ def sparkline_points(history: PriceHistory, width: int = 56, height: int = 22) -
     )
 
 
+templates.env.filters["sparkline"] = sparkline_points
+SECTIONS = templates.get_template("sections.html")
+
+
 def stock_detail(
     history: PriceHistory, loaded_quote: feed.Loaded[Quote], now: datetime
 ) -> dict[str, Any]:
     summary = price_summary(history)
     frame = to_frame(history)
-    shown = live.shown_price(history, loaded_quote.value, summary["Return 1D (%)"])
+    shown = overview.shown_price(history, loaded_quote.value, summary["Return 1D (%)"])
     position = insights.range_position(shown.price, summary["52-week low"], summary["52-week high"])
     # Rolling means for drawing only; the reported SMA figures come from analytics.
     chart = {
@@ -135,6 +150,7 @@ def stock_detail(
         "macd_note": insights.macd_note(summary["MACD histogram"]),
         "volume_note": insights.volume_note(summary["Volume vs 20d average (%)"]),
         "range_position": position,
+        "stopped_trading": None if shown.quote else quality.stopped_trading_note(history),
         "quality": quality.check_prices(history, now.astimezone(JAKARTA).date()),
         "windows": {metric: glossary.data_window(history, metric) for metric in glossary.TERMS},
         "chart": chart,
@@ -144,7 +160,7 @@ def stock_detail(
 
 def disclosure_files(folder: Path, symbol: str, query: str) -> dict[str, Any]:
     files = [path.name for path in disclosures.document_files(folder, symbol)]
-    return {"folder": folder / symbol, "files": files, "query": query}
+    return {"folder": shown_path(folder / symbol), "files": files, "query": query}
 
 
 def disclosure_search(folder: Path, symbol: str, query: str) -> dict[str, Any]:
@@ -167,15 +183,33 @@ def _json_numbers(series: pd.Series) -> list[float | None]:
     return [None if math.isnan(v) else round(v, 2) for v in series.tolist()]
 
 
-def page_context(symbol: str, query: str, now: datetime) -> dict[str, Any]:
+def too_many_lookups(code: str, now: datetime) -> bool:
+    """Visitors trying code after code would get the server blocked by Yahoo. Index members
+    and stocks already loaded do not count; codes Yahoo does not know do."""
+    if code in indices.ALL_MEMBERS or feed.yahoo_feed.has_prices(code):
+        return False
+    with lookups_lock:
+        full = len(lookups) == LOOKUPS_PER_MINUTE
+        if full and now - lookups[0] < timedelta(minutes=1):
+            return True
+        lookups.append(now)  # drops the oldest
+    return False
+
+
+def page_context(symbol: str, query: str, index_name: str, now: datetime) -> dict[str, Any]:
     """Everything the sections show, except the results of a disclosure search."""
     settings = Settings()
+    index = indices.LISTS.get(index_name, indices.LQ45)
     error = code = None
     try:
         code = normalize_symbol(symbol)
     except ValueError as invalid:
         error = str(invalid)
-    symbols = list(dict.fromkeys([*lq45.MEMBERS, *([code] if code else [])]))
+    if settings.public and code and too_many_lookups(code, now):
+        error = f"Terlalu banyak saham dicari dalam satu menit. Coba {code} lagi sebentar lagi."
+        code = None
+    recording = recorded.load(recorded.PATH) if settings.public else None
+    symbols = list(dict.fromkeys([*index.members, *([code] if code else [])]))
     histories, quotes = feed.load_market(symbols, code, now)
     # A stock that has no data at all must not turn the whole status amber.
     followed = {
@@ -183,17 +217,19 @@ def page_context(symbol: str, query: str, now: datetime) -> dict[str, Any]:
         for s, quote in quotes.items()
         if histories[s].value is not None
     }
-    rows = overview.stock_rows(lq45.MEMBERS, histories, quotes)
-    for row in rows:
-        if row["available"]:
-            row["spark"] = sparkline_points(row["history"])
+    rows = overview.stock_rows(index.members, histories, quotes)
     context: dict[str, Any] = {
+        "index": index,
+        "lists": indices.LISTS,
+        "index_values": feed.load_index_values(now),
         "rows": rows,
         "stats": overview.market_stats(rows),
-        "status": live.status(code or "", followed or quotes, now),
+        "status": overview.status(code or "", followed or quotes, now),
         "query": symbol,
         "code": code,
-        "agent_ready": settings.llm_api_key is not None,
+        "public": settings.public,
+        "recording": recording,
+        "agent_ready": bool(recording) if settings.public else settings.llm_api_key is not None,
         "model": settings.llm_model,
         "error": error,
         "detail": None,
@@ -217,7 +253,8 @@ def render_sections(context: dict[str, Any]) -> dict[str, dict[str, str]]:
     names = MARKET_SECTIONS + (STOCK_SECTIONS if context["detail"] else ())
     sections = {}
     for name in names:
-        html = templates.get_template(f"sections/{name}.html").render(context).strip()
+        block = SECTIONS.blocks[name.replace("-", "_")]
+        html = "".join(block(SECTIONS.new_context(context))).strip()
         version = hashlib.sha256(html.encode()).hexdigest()[:12]
         sections[name] = {"version": version, "html": html}
     return sections
@@ -228,9 +265,11 @@ def poll_seconds(now: datetime) -> int:
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request, symbol: str = "BBCA", cari: str = "") -> HTMLResponse:
+def home(
+    request: Request, symbol: str = "BBCA", cari: str = "", index: str = "LQ45"
+) -> HTMLResponse:
     now = datetime.now(tz=UTC)
-    context = page_context(symbol, cari, now)
+    context = page_context(symbol, cari, index, now)
     context["sections"] = {
         # Safe to insert as is: the section templates already escaped every value.
         name: {"version": section["version"], "html": Markup(section["html"])}  # noqa: S704
@@ -239,18 +278,20 @@ def index(request: Request, symbol: str = "BBCA", cari: str = "") -> HTMLRespons
     if context["detail"]:
         context["search"] = disclosure_search(Settings().disclosure_dir, context["code"], cari)
     today = now.astimezone(JAKARTA).date()
-    context["list_note"] = lq45.validity_note(today)
-    context["list_expired"] = lq45.expired(today)
+    context["list_note"] = context["index"].validity_note(today)
+    context["list_expired"] = context["index"].expired(today)
     context["poll_seconds"] = poll_seconds(now)
     context["app_version"] = app_version()
     return templates.TemplateResponse(request, "index.html", context)
 
 
 @app.get("/api/live")
-def live_update(symbol: str = "BBCA", cari: str = "", have: str = "") -> JSONResponse:
+def live_update(
+    symbol: str = "BBCA", cari: str = "", index: str = "LQ45", have: str = ""
+) -> JSONResponse:
     """The sections that differ from `have`, which lists the browser's as "name:version,..."."""
     now = datetime.now(tz=UTC)
-    context = page_context(symbol, cari, now)
+    context = page_context(symbol, cari, index, now)
     known = dict(item.split(":", 1) for item in have.split(",") if ":" in item)
     changed = {
         name: section
@@ -268,21 +309,55 @@ def live_update(symbol: str = "BBCA", cari: str = "", have: str = "") -> JSONRes
     )
 
 
+@app.get("/healthz")
+def health() -> dict[str, str]:
+    """For the host's health check, so it must not need Yahoo."""
+    return {"status": "ok"}
+
+
 @app.get("/glosarium", response_class=HTMLResponse)
 def glossary_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "glossary.html", {})
 
 
+class PastTurn(BaseModel):
+    question: str
+    symbols: list[str] = []
+
+
 class Question(BaseModel):
     question: str
+    history: list[PastTurn] = []
 
 
 @app.post("/api/ask")
 def ask_agent(body: Question) -> JSONResponse:
+    settings = Settings()
+    if settings.public:
+        return recorded_answer(body.question)
+    history = [Turn(turn.question, tuple(turn.symbols)) for turn in body.history]
     try:
-        answer = ask(body.question, Settings())
+        answer = ask(body.question, settings, history=history)
     except (LLMError, httpx.HTTPError) as error:
         return JSONResponse({"error": str(error)}, status_code=502)
+    return answer_response(answer)
+
+
+def recorded_answer(question: str) -> JSONResponse:
+    recording = recorded.load(recorded.PATH)
+    if recording is None or question not in recording.answers:
+        error = "Versi publik hanya menjawab pertanyaan yang tersedia."
+        return JSONResponse({"error": error}, status_code=404)
+    answer = recording.answers[question]
+    return answer_response(replace(answer, sources=(f"{recording.note}.", *answer.sources)))
+
+
+def answer_response(answer: Answer) -> JSONResponse:
     return JSONResponse(
-        {"answer": answer.text, "sources": list(answer.sources), "warnings": list(answer.warnings)}
+        {
+            "answer": answer.text,
+            "sources": list(answer.sources),
+            "warnings": list(answer.warnings),
+            "symbols": list(answer.symbols),
+        }
     )
