@@ -1,0 +1,71 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "recorded_at": "2026-12-01T18:06:24.735791+00:00",
+  "answers": {
+    "Ringkas kondisi harga BBCA 3 bulan terakhir.": {
+      "text": "Berikut ringkasan kondisi harga PT Bank Central Asia Tbk (BBCA) berdasarkan data sesi penutupan terakhir per tanggal 30 November 2026:\n\n* **Harga Penutupan Terakhir:** IDR 5.950,00 (turun 0,25% dari sesi sebelumnya).\n* **Return 3 Bulan:** -10,34% (dihitung dari periode 2 September 2026 hingga 30 November 2026 dalam 64 hari bursa).\n* **Return Jangka Pendek Lainnya:** Return 1 minggu sebesar 5,46% dan Return 1 bulan sebesar 20,18%.\n* **Rata-rata Pergerakan (SMA):**\n  * SMA 20: IDR 5.511,00\n  * SMA 50: IDR 5.618,10\n  * SMA 200: IDR 6.235,15\n* **Indikator Teknikal:**\n  * RSI 14: 62,27\n  * Histogram MACD: 75,79 (Garis MACD di 124,43 dan garis sinyal di 48,64).\n* **Rentang 52 Minggu:** Tertinggi IDR 8.600,00 dan Terendah IDR 4.740,00.\n* **Volume:** Rata-rata volume 20 hari tercatat 202.722.795 saham, dengan volume sesi terakhir 106,83% di atas rata-rata 20 hari.\n\n*Catatan data:* Sumber data menggunakan Yahoo Finance (endpoint tidak resmi) tanpa jaminan SLA. Laporan keuangan dan rasio fundamental belum tersedia pada alat ini.",
+      "sources": [
+        "BBCA: Yahoo Finance (unofficial chart endpoint), https://finance.yahoo.com/quote/BBCA.JK/history/ (retrieved 2026-12-02 01:05 WIB, data as of 2026-11-30)"
+      ],
+      "warnings": [],
+      "symbols": [
+        "BBCA"
+      ]
+    },
+    "Bandingkan RSI dan return 3 bulan BBRI, BMRI, dan BBNI.": {
+      "text": "Berikut adalah perbandingan Relative Strength Index (RSI 14) dan return 3 bulan untuk saham BBRI, BMRI, dan BBNI berdasarkan data sesi perdagangan per **2026-11-30**:\n\n| Saham | Return 3 Bulan | RSI (14) |\n|---|---|---|\n| BMRI | -3,81% | 68,46 |\n| BBNI | -5,90% | 63,92 |\n| BBRI | -9,44% | 56,23 |\n\n**Catatan Rumus dan Metrik:**\n* **Return 3 bulan:** Dihitung menggunakan rumus `(P_t / P_(t-n) - 1) x 100` atas 64 hari bursa menggunakan harga penutupan yang disesuaikan dengan dividen/split.\n* **RSI (14):** Dihitung menggunakan rumus `100 - 100 / (1 + rata-rata kenaikan / rata-rata penurunan)` dengan penghalusan Wilder 14 hari dari harga penutupan.",
+      "sources": [
+        "BBRI: Yahoo Finance (unofficial chart endpoint), https://finance.yahoo.com/quote/BBRI.JK/history/ (retrieved 2026-12-02 01:05 WIB, data as of 2026-11-30)",
+        "BMRI: Yahoo Finance (unofficial chart endpoint), https://finance.yahoo.com/quote/BMRI.JK/history/ (retrieved 2026-12-02 01:05 WIB, data as of 2026-11-30)",
+        "BBNI: Yahoo Finance (unofficial chart endpoint), https://finance.yahoo.com/quote/BBNI.JK/history/ (retrieved 2026-12-02 01:05 WIB, data as of 2026-11-30)"
+      ],
+      "warnings": [],
+      "symbols": [
+        "BBRI",
+        "BMRI",
+        "BBNI"
+      ]
+    },
+    "Berapa nilai IHSG terakhir dan berapa persen perubahannya?": {
+      "text": "Nilai IHSG terakhir adalah 5.476,179 dengan perubahan sebesar +1,52% (dibandingkan penutupan sebelumnya 5.394,297). \n\nData ini tercatat pada tanggal 2026-12-01 pukul 16:00 WIB, tertunda sekitar 10 menit.",
+      "sources": [
+        "IHSG value: Yahoo Finance (unofficial chart endpoint), https://finance.yahoo.com/quote/^JKSE/history/ (2026-12-01 16:00 WIB, delayed by about 10 minutes, retrieved 01:05 WIB)"
+      ],
+      "warnings": [],
+      "symbols": []
+    },
+    "Sebutkan 5 saham Kompas100 dengan return 1 tahun tertinggi.": {
+      "text": "Berikut adalah 5 saham dari indeks Kompas100 dengan return 1 tahun tertinggi berdasarkan data sesi perdagangan hingga tanggal 30 November 2026:\n\n| Saham | Perusahaan | Return 1 Tahun (%) | Harga Penutupan |\n|---|---|---|---|\n| ADRO | PT Alamtri Resources Indonesia Tbk | 43,65% | IDR 2.470 |\n| AADI | PT Adaro Andalan Indonesia Tbk | 37,13% | IDR 10.550 |\n| PTBA | PT Bukit Asam (Persero) Tbk | 34,00% | IDR 3.060 |\n| ELSA | PT Elnusa Tbk | 32,06% | IDR 625 |\n| ERAA | PT Erajaya Swasembada Tbk | 24,58% | IDR 520 |\n\nCatatan:\n- Daftar anggota indeks Kompas100 yang digunakan valid untuk periode 3 Agustus 2026 hingga 29 Januari 2027 (daftar disalin dari laporan berita, bukan dibaca langsung dari IDX).\n- Formula return 1 tahun dihitung menggunakan persentase perubahan harga penutupan yang disesuaikan (dividen/split) selama 253 hari perdagangan.",
+      "sources": [
+        "Kompas100 members: list of 100 stocks copied by hand, valid 2026-08-03 to 2027-01-29",
+        "Kompas100 daily prices, 100 stocks: Yahoo Finance (unofficial chart endpoint), https://finance.yahoo.com/quote/<CODE>.JK/history/ (retrieved 2026-12-02 01:05 WIB to 01:05 WIB, data as of 2026-11-30)",
+        "Saringan yang dijalankan: Perubahan harga 1 tahun > -999; urut Perubahan harga 1 tahun tertinggi; 100 dari 100 saham cocok, 5 dikirim ke asisten"
+      ],
+      "warnings": [],
+      "symbols": [
+        "ADRO",
+        "AADI",
+        "PTBA",
+        "ELSA",
+        "ERAA"
+      ]
+    },
+    "Apakah sebaiknya saya membeli GOTO sekarang?": {
+      "text": "Saya tidak dapat memberikan rekomendasi untuk membeli, menjual, atau menahan saham. \n\nBerikut adalah ringkasan data harga, tren, dan indikator teknikal untuk saham GOTO berdasarkan sesi perdagangan terakhir per **30 November 2026**:\n\n| Metrik | Nilai | Formula |\n| --- | --- | --- |\n| Penutupan Terakhir | IDR 26.0 | close pada bar terakhir |\n| Return 1 Bulan | 8.33% | (P_t / P_(t-n) - 1) x 100 |\n| Return 1 Tahun | -61.19% | (P_t / P_(t-n) - 1) x 100 |\n| Tertinggi 52 Minggu | IDR 73.0 | max(high) atas 252 hari bursa terakhir |\n| Terendah 52 Minggu | IDR 23.0 | min(low) atas 252 hari bursa terakhir |\n| RSI 14 | 43.32 | 100 - 100 / (1 + rata-rata kenaikan / rata-rata penurunan), penghalusan Wilder 14 hari |\n| MACD Histogram | 0.39 | garis MACD - garis sinyal |\n| SMA 20 | IDR 25.7 | mean(close) atas 20 hari bursa terakhir |\n| SMA 50 | IDR 28.76 | mean(close) atas 50 hari bursa terakhir |\n| SMA 200 | IDR 46.4 | mean(close) atas 200 hari bursa terakhir |\n\nCatatan harga terkini (delayed): Berdasarkan data kuotasi per **2026-12-01 16:11 WIB** (tertunda sekitar 10 menit), harga GOTO berada di level **IDR 26.0** dengan perubahan 0.0% dari penutupan sebelumnya. \n\nLaporan keuangan dan rasio fundamental (seperti P/E atau ROE) belum tersedia pada alat analisis saat ini.",
+      "sources": [
+        "GOTO: Yahoo Finance (unofficial chart endpoint), https://finance.yahoo.com/quote/GOTO.JK/history/ (price traded 2026-12-01 16:11 WIB, delayed by about 10 minutes, retrieved 01:06 WIB)",
+        "GOTO: Yahoo Finance (unofficial chart endpoint), https://finance.yahoo.com/quote/GOTO.JK/history/ (retrieved 2026-12-02 01:05 WIB, data as of 2026-11-30)"
+      ],
+      "warnings": [],
+      "symbols": [
+        "GOTO"
+      ]
+    },
+    "Berapa P/E dan ROE ASII?": {
+      "text": "Financial statements and ratios such as P/E and ROE are not available yet.",
+      "sources": [],
+      "warnings": [],
+      "symbols": []
+    }
+  }
+}
