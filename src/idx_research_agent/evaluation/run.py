@@ -172,10 +172,15 @@ SCALES = {
     **dict.fromkeys(("triliun", "trillion"), 1e12),
 }
 NUMBER = re.compile(
-    rf"(?<![\w.,])[-+]?(\d[\d.,]*\d|\d)(?:\s+({'|'.join(SCALES)})\b)?", re.IGNORECASE
+    rf"(?:(?<=Rp)|(?<![\w.,]))[-+]?(\d[\d.,]*\d|\d)(?:\s+({'|'.join(SCALES)})\b)?",
+    re.IGNORECASE,
 )
 LIST_MARKER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
-METRIC_NAME = re.compile(r"\b(RSI|SMA|MA|EMA|MACD|LQ)[\s-]?\(?\d+\)?", re.IGNORECASE)
+# Only the periods the tools use, so "RSI 14" is a name but "RSI 72" and "SMA 7.500" are values.
+METRIC_NAME = re.compile(
+    r"\b(?:(?:RSI|SMA|MA|EMA|MACD)[\s-]?\(?(?:9|12|14|20|26|50|200)\)?|LQ[\s-]?45)(?![.,]?\d)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
