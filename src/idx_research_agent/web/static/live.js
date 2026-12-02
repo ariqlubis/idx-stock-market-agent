@@ -1,6 +1,5 @@
-// Keeps the page current without a reload: asks /api/live for the sections that changed and
-// updates only the parts of the page that differ, so nothing the user is doing is disturbed.
-// All numbers and texts come from the server; this file only displays them.
+// Keeps the page current without a reload: asks /api/live which sections changed and swaps
+// only those.
 {
   const page = document.body.dataset;
   const VIEW = "idx-riset-view"; // what to restore after the page reloads itself
@@ -13,14 +12,13 @@
   const restorePanels = (root, open) =>
     root.querySelectorAll("details").forEach((panel, i) => { panel.open = open[i] ?? false; });
 
-  // ---- Changing a section in place ------------------------------------------------------
 
   const flash = (node) => {
     if (calm.matches) return;
     node.animate([{ backgroundColor: "rgb(76 141 255 / .35)" }, { backgroundColor: "transparent" }], 1200);
   };
   const copyAttributes = (from, to) => {
-    // What the user did to an element (an open panel, typed text) is not the server's to set.
+    // Keep what the user changed: open panels and typed text.
     const kept = { DETAILS: "open", INPUT: "value" }[to.nodeName];
     for (const { name, value } of from.attributes)
       if (name !== kept && to.getAttribute(name) !== value) to.setAttribute(name, value);
@@ -60,7 +58,6 @@
     restorePanels(section, open);
   };
 
-  // ---- Waiting while the user is busy in a section ----------------------------------------
 
   const waiting = new Map();
   const inUse = (section) => {
@@ -83,7 +80,6 @@
   document.addEventListener("focusout", () => setTimeout(applyWaiting));
   document.addEventListener("selectionchange", () => { if (getSelection().isCollapsed) applyWaiting(); });
 
-  // ---- Reloading for a new version of the app -----------------------------------------------
 
   let reloadReason = "";
   let reloading = false; // a second reload() would restart the page load
@@ -128,7 +124,6 @@
   };
   notice.addEventListener("click", reload);
 
-  // ---- Asking the server ---------------------------------------------------------------------
 
   let nextPoll = Date.now() + page.poll * 1000;
   let polling = false;
@@ -154,7 +149,7 @@
     try {
       const have = [...document.querySelectorAll("[data-section]")]
         .map((section) => `${section.dataset.section}:${section.dataset.version}`).join(",");
-      const query = new URLSearchParams({ symbol: page.symbol, cari: page.search, have });
+      const query = new URLSearchParams({ symbol: page.symbol, cari: page.search, index: page.index, have });
       const response = await fetch(`/api/live?${query}`, { cache: "no-store", signal: AbortSignal.timeout(60_000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const live = await response.json();
@@ -187,7 +182,7 @@
     if (time.textContent !== text) time.textContent = text;
   });
 
-  // One clock on wall time instead of a long timer, which would lag after the computer sleeps.
+  // A 1 s tick against the wall clock; a long timer drifts after the computer sleeps.
   setInterval(() => {
     if (document.hidden) return;
     updateAges();
