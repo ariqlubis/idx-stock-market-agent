@@ -8,6 +8,11 @@ def pct(value: float) -> str:
     return f"{value:+.1f}%".replace(".", ",")
 
 
+def poin(value: float) -> str:
+    """5476.18 -> '5.476,18' (index points)."""
+    return f"{value:,.2f}".translate(str.maketrans(",.", ".,"))
+
+
 def rupiah(value: float) -> str:
     """Rp 12.016 style, Indonesian thousands separator."""
     return "Rp " + f"{value:,.0f}".replace(",", ".")
@@ -106,6 +111,11 @@ def tanggal_pendek(day: date) -> str:
 def jam(moment: datetime) -> str:
     """14:16 WIB."""
     return f"{moment.astimezone(JAKARTA):%H:%M} WIB"
+
+
+def hari_jam(moment: datetime) -> str:
+    """'Selasa 1 Des 2026 16:00 WIB'"""
+    return f"{tanggal(moment.astimezone(JAKARTA).date())} {jam(moment)}"
 
 
 def local_time(moment: datetime) -> str:
