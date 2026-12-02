@@ -2,27 +2,32 @@ import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from functools import partial
 from threading import Lock
+from typing import Protocol
 
 import httpx
 
-from idx_research_agent import yahoo
-from idx_research_agent.analytics.summary import LOOKBACK_DAYS
+from idx_research_agent.data import yahoo
+from idx_research_agent.data.indices import YAHOO_TICKERS
 from idx_research_agent.insights import jam
 from idx_research_agent.market import POLL_UNTIL, SESSION_SETTLED, last_weekday_at, should_poll
-from idx_research_agent.models import PriceHistory, Quote
+from idx_research_agent.models import IndexValue, PriceHistory, Quote
 
 logger = logging.getLogger(__name__)
 
+# 253 bars cover the 1Y return and SMA 200; 400 calendar days comfortably hold them.
+LOOKBACK_DAYS = 400
 QUOTE_TTL = timedelta(seconds=55)  # just under the browser's 60 s poll
 # For the other stocks on the page: every third poll. With 45 of them, every poll would mean
 # 2,700 requests per hour, and the quotes are about 10 minutes old anyway.
 LIST_QUOTE_TTL = timedelta(seconds=175)
 PRICES_TTL = timedelta(minutes=15)  # settled bars rarely change, but Yahoo can revise them
 RETRY_AFTER = timedelta(seconds=55)
+# Room for every IDX stock (about 960, 0.14 MB each), but not for endless made-up codes.
+MAX_STOCKS = 1000
 RATE_LIMIT_PAUSE = timedelta(minutes=5)
 # Without this, every symbol in turn would wait for its own timeout while offline.
 OFFLINE_PAUSE = timedelta(seconds=20)
@@ -62,11 +67,24 @@ def retry_delay(response: httpx.Response, now: datetime) -> timedelta:
     return max(asked, RATE_LIMIT_PAUSE)
 
 
+class PriceSource(Protocol):
+    """yahoo.py, or the made-up market of the evaluation."""
+
+    def fetch_daily_prices(self, symbol: str, start: date, end: date) -> PriceHistory: ...
+
+    def fetch_quote(self, symbol: str) -> Quote: ...
+
+    def fetch_index_value(self, name: str) -> IndexValue: ...
+
+
 class Feed:
-    def __init__(self) -> None:
+    def __init__(self, source: PriceSource = yahoo) -> None:
+        self._source = source
         self._prices: dict[str, Loaded[PriceHistory]] = {}
         self._quotes: dict[str, Loaded[Quote]] = {}
+        self._index_values: dict[str, Loaded[IndexValue]] = {}
         self._locks: dict[str, Lock] = {}
+        self._keep_lock = Lock()
         self._paused_until = datetime.min.replace(tzinfo=UTC)
         self._pause_reason = ""
 
@@ -74,15 +92,22 @@ class Feed:
         end = now.astimezone(UTC).date()
 
         def fetch() -> PriceHistory:
-            return yahoo.fetch_daily_prices(symbol, end - timedelta(days=LOOKBACK_DAYS), end)
+            return self._source.fetch_daily_prices(symbol, end - timedelta(days=LOOKBACK_DAYS), end)
 
         return self._load(self._prices, symbol, "prices", now, prices_fresh, fetch)
 
     def quote(self, symbol: str, now: datetime, ttl: timedelta = QUOTE_TTL) -> Loaded[Quote]:
         def fetch() -> Quote:
-            return yahoo.fetch_quote(symbol)
+            return self._source.fetch_quote(symbol)
 
         return self._load(self._quotes, symbol, "quote", now, partial(quote_fresh, ttl=ttl), fetch)
+
+    def index_value(self, name: str, now: datetime) -> Loaded[IndexValue]:
+        def fetch() -> IndexValue:
+            return self._source.fetch_index_value(name)
+
+        fresh = partial(quote_fresh, ttl=LIST_QUOTE_TTL)
+        return self._load(self._index_values, name, "index", now, fresh, fetch)
 
     def _load[T](
         self,
@@ -97,7 +122,7 @@ class Feed:
         with self._locks.setdefault(f"{kind} {symbol}", Lock()):
             last: Loaded[T] = store.get(symbol, Loaded(None, None))
             if last.fetched_at and is_fresh(last.fetched_at, now):
-                return replace(last, error=None)
+                return self._keep(store, symbol, replace(last, error=None))
             if last.error and last.tried_at and now - last.tried_at < RETRY_AFTER:
                 return last
             if now < self._paused_until:
@@ -107,8 +132,20 @@ class Feed:
             except (yahoo.ProviderError, httpx.HTTPError) as error:
                 logger.warning("Could not refresh %s of %s: %s", kind, symbol, error)
                 loaded = replace(last, error=self._explain(error, now), tried_at=now)
+            return self._keep(store, symbol, loaded)
+
+    def _keep[T](self, store: dict[str, Loaded[T]], symbol: str, loaded: Loaded[T]) -> Loaded[T]:
+        """Stores it as the most recently used, and drops the least recently used stocks."""
+        with self._keep_lock:
+            store.pop(symbol, None)
             store[symbol] = loaded
-            return loaded
+            while len(store) > MAX_STOCKS:
+                del store[next(iter(store))]
+        return loaded
+
+    def has_prices(self, symbol: str) -> bool:
+        loaded = self._prices.get(symbol)
+        return loaded is not None and loaded.value is not None
 
     def _explain(self, error: Exception, now: datetime) -> str:
         """The reason to show, pausing all requests when Yahoo refuses or cannot be reached."""
@@ -149,3 +186,8 @@ def load_market(
 
     histories = load_histories(symbols, now)
     return histories, dict(zip(symbols, _pool.map(quote, symbols), strict=True))
+
+
+def load_index_values(now: datetime) -> dict[str, Loaded[IndexValue]]:
+    loaded = _pool.map(lambda name: yahoo_feed.index_value(name, now), YAHOO_TICKERS)
+    return dict(zip(YAHOO_TICKERS, loaded, strict=True))
