@@ -17,7 +17,12 @@ from idx_research_agent.assistant.llm import LLMError
 from idx_research_agent.config import Settings, configure_logging
 from idx_research_agent.data import indices
 from idx_research_agent.data.feed import LOOKBACK_DAYS
-from idx_research_agent.data.yahoo import ProviderError, fetch_daily_prices, fetch_index_value
+from idx_research_agent.data.yahoo import (
+    ProviderError,
+    fetch_daily_prices,
+    fetch_financials,
+    fetch_index_value,
+)
 from idx_research_agent.insights import local_time
 from idx_research_agent.market import JAKARTA
 from idx_research_agent.models import PriceHistory, normalize_symbol
@@ -61,8 +66,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     ingest_parser = commands.add_parser(
         "ingest",
-        help="Download the price histories of all index list stocks, and the index values, "
-        "to the local cache and Firestore.",
+        help="Download the price histories of all index list stocks to the local cache and "
+        "Firestore, and the index values and reported financial figures to Firestore.",
     )
     ingest_parser.add_argument(
         "--years", type=int, default=10, help="Full calendar years before this one (default 10)."
@@ -230,14 +235,22 @@ def run_ingest(years: int, force: bool, settings: Settings) -> int:
                 store, partial(fetch_index_value, client=client)
             )
             failed |= failed_values
+            with_figures, failed_figures = ingest.ingest_financials(
+                store, indices.ALL_MEMBERS, partial(fetch_financials, client=client)
+            )
+            failed |= {f"{symbol} financials": reason for symbol, reason in failed_figures.items()}
     print(
         f"\n{len(done)} of {len(indices.ALL_MEMBERS)} stocks, "
         f"{sum(r.sessions for r in done):,} sessions, {time.perf_counter() - started:.0f} s"
     )
     if store is None:
-        print("Firestore is not configured: saved in the local cache only, without index values.")
+        print(
+            "Firestore is not configured: saved in the local cache only, "
+            "without index values and financial figures."
+        )
     else:
         print(f"{len(saved)} of {len(indices.YAHOO_TICKERS)} index values")
+        print(f"{len(with_figures)} of {len(indices.ALL_MEMBERS)} stocks with financial figures")
         print(f"Firestore: {store.usage.reads} reads, {store.usage.writes} writes")
     for symbol, reason in failed.items():
         print(f"{symbol}: failed: {reason}")

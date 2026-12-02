@@ -14,7 +14,7 @@ import pyarrow.parquet as pq
 from idx_research_agent.data import yahoo
 from idx_research_agent.data.indices import YAHOO_TICKERS
 from idx_research_agent.market import JAKARTA
-from idx_research_agent.models import IndexValue, PriceBar, PriceHistory
+from idx_research_agent.models import Financials, IndexValue, PriceBar, PriceHistory
 from idx_research_agent.storage.store import (
     Store,
     StoreError,
@@ -28,6 +28,7 @@ from idx_research_agent.storage.store import (
 
 MAX_LOST_SESSIONS = 5  # more than a correction: the answer is probably incomplete
 PAUSE_SECONDS = 1.0  # between symbols, to stay polite to an unofficial endpoint
+KEPT_PERIODS_NOTE = "Periods Yahoo no longer returns are kept from earlier runs."
 
 Fetch = Callable[[str, date, date], PriceHistory]
 
@@ -160,6 +161,50 @@ def ingest_index_values(
             failed[name] = str(error)
             continue
         done.append(name)
+    return done, failed
+
+
+def with_older_periods(new: Financials, stored: Financials | None) -> Financials:
+    """Yahoo keeps only recent years and quarters: periods it has dropped stay stored."""
+    if stored is None:
+        return new
+    answered = {(period.period_end, period.months) for period in new.periods}
+    older = [p for p in stored.periods if (p.period_end, p.months) not in answered]
+    if not older:
+        return new
+    periods = sorted([*older, *new.periods], key=lambda period: (period.period_end, period.months))
+    return replace(
+        new,
+        periods=tuple(periods),
+        limitations=(*new.limitations, KEPT_PERIODS_NOTE),
+    )
+
+
+def ingest_financials(
+    store: Store, symbols: Sequence[str], fetch: Callable[[str], Financials]
+) -> tuple[list[str], dict[str, str]]:
+    """Reported figures of all symbols. Returns the symbols saved and, per failure, why."""
+    done: list[str] = []
+    failed: dict[str, str] = {}
+    for number, symbol in enumerate(symbols):
+        if number:
+            time.sleep(PAUSE_SECONDS)
+        try:
+            store.save_financials(with_older_periods(fetch(symbol), store.financials(symbol)))
+        except httpx.HTTPStatusError as error:
+            failed[symbol] = str(error)
+            if error.response.status_code == 429:
+                failed |= dict.fromkeys(symbols[number + 1 :], "not tried, Yahoo limits requests")
+                break
+            continue
+        except (yahoo.ProviderError, httpx.HTTPError) as error:
+            failed[symbol] = str(error)
+            continue
+        except StoreError as error:
+            failed[symbol] = str(error)
+            failed |= dict.fromkeys(symbols[number + 1 :], "not tried, Firestore failed")
+            break
+        done.append(symbol)
     return done, failed
 
 

@@ -32,9 +32,16 @@ uv run idx-research-agent eval assistant         # ukur asisten, memakai kuota A
 uv run idx-research-agent record                 # rekam jawaban untuk versi publik, memakai kuota API
 ```
 
-`ingest` mengunduh harga harian 10 tahun untuk 45 saham LQ45 ke `data/cache/` (Parquet) dan,
-kalau diatur, ke Firestore. Boleh dijalankan berulang: semua tahun ditulis ulang dari satu
-permintaan, dan data yang kehilangan lebih dari 5 sesi ditolak (kecuali `--force`).
+`ingest` mengunduh harga harian 10 tahun untuk 100 saham dari keempat daftar indeks ke
+`data/cache/` (Parquet) dan, kalau diatur, ke Firestore. Boleh dijalankan berulang: semua tahun
+ditulis ulang dari satu permintaan, dan data yang kehilangan lebih dari 5 sesi ditolak (kecuali
+`--force`).
+
+Dengan Firestore, `ingest` juga menyimpan nilai enam indeks dan angka laporan keuangan tiap saham
+dari Yahoo: pendapatan, laba bersih, aset, liabilitas, ekuitas, dan jumlah saham, tahunan dan
+kuartalan. Yahoo hanya memberi sekitar 4 tahun dan 5 kuartal terakhir; periode lama yang sudah
+tersimpan tidak dihapus. Mata uang disimpan per laporan, karena sebagian emiten (misalnya ADRO dan
+ITMG) melapor dalam USD.
 
 ### Firestore (opsional, paket Spark gratis)
 
@@ -136,7 +143,7 @@ src/idx_research_agent/
   config.py              pengaturan dan log
   cli.py                 perintah idx-research-agent
   data/
-    yahoo.py             harga, kutipan, dan nilai indeks dari Yahoo
+    yahoo.py             harga, kutipan, nilai indeks, dan laporan keuangan dari Yahoo
     feed.py              salinan di memori, berapa lama berlaku, batas permintaan
     indices.py           anggota LQ45, IDX30, Kompas100, JII
   analysis/
@@ -156,8 +163,8 @@ src/idx_research_agent/
     templates/           index.html, sections.html (bagian yang diperbarui), glossary.html
     static/              grafik, chat, pembaruan otomatis
   storage/
-    ingest.py            harga 10 tahun, salinan lokal Parquet
-    store.py             dokumen harga dan laporan
+    ingest.py            harga 10 tahun, salinan lokal Parquet, nilai indeks, laporan keuangan
+    store.py             dokumen harga, laporan keuangan, dan jawaban
     firestore.py         sambungan ke Firestore
   evaluation/            cases.py (pertanyaan), market.py (pasar sintetis), run.py (jalankan dan
                          periksa), report.py (laporan)
@@ -177,7 +184,8 @@ Dockerfile, render.yaml, .github/workflows/ci.yml
   dengan teks beritanya sendiri; daftar di sini mengikuti teksnya.
 - IHSG dan ISSI hanya menampilkan nilai indeks, tanpa daftar saham.
 - Libur bursa belum dimodelkan.
-- Laporan keuangan dan rasio fundamental belum ada.
+- Angka laporan keuangan dari Yahoo (endpoint tidak resmi) sudah disimpan, tetapi belum dipakai
+  asisten atau halaman. Rasio fundamental belum ada.
 - Angka di hasil tool dihitung kode, tapi kalimat jawaban asisten ditulis model dan belum dicek
   semuanya. Angka yang salah atau saran beli bisa lolos tanpa peringatan.
 - Kutipan dokumen hanya dicek kalau ada hasil pencarian, pakai kutip ganda, dan minimal 20 karakter.

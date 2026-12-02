@@ -8,7 +8,14 @@ from decimal import Decimal
 from typing import Any, Protocol
 
 from idx_research_agent.data.yahoo import ProviderError
-from idx_research_agent.models import IndexValue, PriceBar, PriceHistory, Quote
+from idx_research_agent.models import (
+    FinancialPeriod,
+    Financials,
+    IndexValue,
+    PriceBar,
+    PriceHistory,
+    Quote,
+)
 
 Document = dict[str, Any]
 
@@ -104,6 +111,32 @@ def bar_from_doc(row: Mapping[str, Any]) -> PriceBar:
     )
 
 
+AMOUNTS = (
+    "revenue",
+    "net_income",
+    "total_assets",
+    "total_liabilities",
+    "equity",
+)
+
+
+def period_to_doc(period: FinancialPeriod) -> Document:
+    doc = asdict(period) | {"period_end": period.period_end.isoformat()}
+    # Text, because a double cannot hold every rupiah figure exactly.
+    for key in AMOUNTS:
+        if doc[key] is not None:
+            doc[key] = str(doc[key])
+    return doc
+
+
+def period_from_doc(doc: Mapping[str, Any]) -> FinancialPeriod:
+    fields = dict(doc) | {"period_end": date.fromisoformat(doc["period_end"])}
+    for key in AMOUNTS:
+        if fields[key] is not None:
+            fields[key] = Decimal(fields[key])
+    return FinancialPeriod(**fields)
+
+
 def version(bars: Sequence[PriceBar]) -> str:
     return fingerprint(json.dumps([bar_to_doc(bar) for bar in bars], sort_keys=True))
 
@@ -163,6 +196,7 @@ class Store:
     prices/{symbol}                         provenance and year fingerprints
     prices/{symbol}/years/{year}            that year's daily bars
     index_values/{name}                     the latest value of an index, e.g. IHSG
+    financials/{symbol}                     reported figures per year and quarter
     reports/{id}                            saved answers with their sources
     """
 
@@ -224,6 +258,26 @@ class Store:
             "previous_close": float(value.previous_close),
         }
         self.documents.put({f"index_values/{value.name}": document})
+
+    def financials(self, symbol: str) -> Financials | None:
+        [doc] = self.documents.get([f"financials/{symbol}"])
+        if doc is None:
+            return None
+        return Financials(
+            symbol=doc["symbol"],
+            periods=tuple(period_from_doc(period) for period in doc["periods"]),
+            source_name=doc["source_name"],
+            source_url=doc["source_url"],
+            retrieved_at=doc["retrieved_at"],
+            limitations=tuple(doc["limitations"]),
+        )
+
+    def save_financials(self, financials: Financials) -> None:
+        document = asdict(financials) | {
+            "periods": [period_to_doc(period) for period in financials.periods],
+            "limitations": list(financials.limitations),
+        }
+        self.documents.put({f"financials/{financials.symbol}": document})
 
     def save_report(self, report: Report) -> str:
         # Firestore stores lists, not tuples.

@@ -83,3 +83,30 @@ class Quote:
     @property
     def trade_date(self) -> date:
         return self.traded_at.astimezone(JAKARTA).date()
+
+
+@dataclass(frozen=True)
+class FinancialPeriod:
+    """Figures of one financial report. Amounts are in `currency`, shares are a count."""
+
+    period_end: date
+    months: int  # 12 for a full year, 3 for a quarter
+    currency: str  # some IDX companies report in USD
+    revenue: Decimal | None
+    net_income: Decimal | None  # attributable to owners of the parent
+    total_assets: Decimal | None
+    total_liabilities: Decimal | None
+    equity: Decimal | None  # attributable to owners of the parent
+    shares_outstanding: int | None
+
+
+@dataclass(frozen=True)
+class Financials:
+    """Reported figures of one company, oldest period first, plus where they came from."""
+
+    symbol: str
+    periods: tuple[FinancialPeriod, ...]
+    source_name: str
+    source_url: str
+    retrieved_at: datetime
+    limitations: tuple[str, ...]
