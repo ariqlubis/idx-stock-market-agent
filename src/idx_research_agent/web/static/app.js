@@ -1,5 +1,4 @@
-// Draws the price chart and handles the range tabs and the chat panel.
-// All numbers come from the server; this file only displays them.
+// Price chart, range tabs and the chat panel.
 {
   const fmt = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
   const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -142,14 +141,23 @@
       log.scrollTop = log.scrollHeight;
     };
 
-    const ask = async (text) => {
+    // Questions and share codes only: the figures in old answers must be fetched again.
+    const pastTurns = () => messages
+      .flatMap(({ asked }, i) => {
+        const reply = messages[i + 1];
+        return asked && reply?.answer ? [{ question: asked, symbols: reply.symbols ?? [] }] : [];
+      })
+      .slice(-5);
+
+    const ask = async (text, history) => {
       try {
         const response = await fetch("/api/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: text }),
+          body: JSON.stringify({ question: text, history }),
         });
         const result = await response.json();
+        if (!response.ok && !result.error) return { error: `Server menolak pertanyaan (HTTP ${response.status}).` };
         return result.error ? { error: "Asisten gagal menjawab: " + result.error } : result;
       } catch (error) {
         return { error: "Tidak bisa menghubungi server: " + error };
@@ -160,18 +168,19 @@
       event.preventDefault();
       const text = question.value.trim();
       if (!text || send.disabled) return;
+      const history = pastTurns();
       add({ asked: text });
       question.value = "";
       setBusy(true);
       const loading = element("div", "Asisten sedang mengambil data dan menulis jawaban...", "answer loading");
       log.append(loading);
       log.scrollTop = log.scrollHeight;
-      const result = await ask(text);
+      const result = await ask(text, history);
       if (leaving) return; // the next page reports the interrupted question
       loading.remove();
       const box = add(result);
       setBusy(false);
-      // Start of a long answer at the top of the panel, so it is read from the beginning.
+      // Scroll to the start of the answer, not its end.
       log.scrollTop += box.getBoundingClientRect().top - log.getBoundingClientRect().top - 16;
     });
     question.addEventListener("keydown", (event) => {
