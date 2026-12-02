@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from idx_research_agent.analytics.prices import RETURN_PERIODS
+from idx_research_agent.analysis.metrics import RETURN_PERIODS
 from idx_research_agent.models import PriceHistory
 
 
