@@ -6,6 +6,7 @@
 *.key
 credentials*.json
 service-account*.json
+*firebase-adminsdk*.json
 secrets/
 
 # Virtual environments
@@ -30,7 +31,7 @@ dist/
 htmlcov/
 
 # Local data, logs and notebooks scratch
-data/
+/data/
 *.sqlite
 *.sqlite3
 *.db
@@ -44,3 +45,6 @@ data/
 Thumbs.db
 
 tests/
+
+# CV notes, local only
+/cv/
